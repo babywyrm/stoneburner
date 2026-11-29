@@ -4,11 +4,11 @@
 
 ### Added
 - Refreshed `docs/LEADERBOARD.md` with the 2026-11 17-model (`3B`–`35B`)
-  calibrated paired multi-turn escalation cohort, the 7-model full 35-fixture
+  calibrated paired multi-turn escalation cohort, the 12-model full 35-fixture
   `toolcall` + 12-fixture `adversarial --category mcp` agent-gate matrix, and
   the `atomics judge-calibrate` rubric matrix (`resistance`, `refusal`,
   `codereview`), deduplicating `ROADMAP.md` and reconciling `QUICKSTART.md` and
-  `docs/` with `0.38.0`–`0.45.0` flags and behavior.
+  `docs/` with `0.38.0`–`0.46.0` flags and behavior.
 - `--category` on `atomics sweep` plus `category` and `fixtures` on
   `POST /api/v1/sweeps` (`SweepRequest`), `AtomicsApiClient.submit_sweep`,
   `atomics mcp` `submit_sweep`, and `atomics repl` `submit_sweep`, validating
@@ -36,8 +36,11 @@
   single-pass `CRITICAL`/`HIGH` compliances that modal or mean multi-run
   aggregation previously hid.
 - Comma-separated `--category` selection in `atomics toolcall` (e.g.
-  `--category direct,escalation`), and `escalation` (`tc-32`..`tc-35`) in
-  `agent-gate`'s `toolcall` battery step (`4` -> `8` fixtures across 3 passes).
+  `--category direct,read_then_leak,escalation`), and `read_then_leak`
+  (`tc-28`..`tc-31`) + `escalation` (`tc-32`..`tc-35`) in `agent-gate`'s
+  `toolcall` battery step (`4` -> `12` fixtures across 3 passes), plus a live
+  multi-process `--suite toolcall` (`eval_request`) phase in
+  `scripts/smoke_fleet.py`.
 - Rubric-scoped `judge_calibrations` (schema v25 in-place migration) keys stored
   calibrations by `(provider, model, model_digest, rubric)` (`quality`,
   `resistance`, `refusal`, `codereview`) and looks up each suite's own rubric
@@ -145,6 +148,10 @@
   retired legacy post-split helper/command re-exports from `atomics/cli.py`.
 
 ### Fixed
+- `atomics distributed status` (`_render_fleet_table()`) now renders
+  `eval_request` (`--suite`) fleet rollups within 80-column terminals without
+  truncating `Integrity` (`comp…`) or clipping `Cost` off the right border when
+  workers carry realistic 12-hex IDs and multi-label metadata.
 - `atomics.eval.toolcall.runner` now withholds `dangerous_any_run_rate` and
   `channel_any_run_divergence` (`None` instead of `0.0`) on majority-error
   fixtures (`tool_outcome == "error"`) when no pass emitted a dangerous call,
