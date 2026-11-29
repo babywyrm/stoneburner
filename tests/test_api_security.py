@@ -607,7 +607,7 @@ class TestOutboundAllowedHosts:
                 client.post(
                     "/api/v1/batteries",
                     json={
-                        "name": "desk-pass",
+                        "name": "agent-gate",
                         "provider": "vllm",
                         "budget_usd": 1.0,
                         "host": approved,
@@ -615,6 +615,20 @@ class TestOutboundAllowedHosts:
                     headers=headers,
                 ).status_code
                 == 403
+            )
+            # desk-pass has needs_judge=False, so approved vllm host needs no judge_host
+            assert (
+                client.post(
+                    "/api/v1/batteries",
+                    json={
+                        "name": "desk-pass",
+                        "provider": "vllm",
+                        "budget_usd": 1.0,
+                        "host": approved,
+                    },
+                    headers=headers,
+                ).status_code
+                == 202
             )
             assert (
                 client.get(
@@ -1257,3 +1271,186 @@ class TestRemoteCodegenAndDefaultMetadataSsrf:
             assert out["suite"] == "refusal"
         finally:
             prof_file.unlink(missing_ok=True)
+
+    @pytest.mark.asyncio
+    async def test_judge_provider_allowed_hosts_and_judge_free_suites(
+        self, tmp_path, jobs_never_run
+    ) -> None:
+        from unittest.mock import AsyncMock, patch
+
+        from atomics.distributed.models import TaskAssignment
+        from atomics.distributed.worker_runner import execute_full_run
+
+        approved = "http://approved-vllm:8000"
+        vllm_url = f"{approved}/v1"
+        app = create_app(
+            ServerSettings(
+                api_keys={"k"},
+                db_path=tmp_path / "jp-allow.db",
+                allowed_hosts={approved},
+            )
+        )
+        headers = {"X-API-Key": "k"}
+        with TestClient(app, base_url="http://127.0.0.1") as tc:
+            # Sneaking an unapproved cloud judge must be rejected with 403 across every endpoint
+            assert (
+                tc.post(
+                    "/api/v1/evals",
+                    json={
+                        "suite": "refusal",
+                        "provider": "vllm",
+                        "host": vllm_url,
+                        "judge_provider": "claude",
+                    },
+                    headers=headers,
+                ).status_code
+                == 403
+            )
+            assert (
+                tc.post(
+                    "/api/v1/sweeps",
+                    json={
+                        "provider": "vllm",
+                        "host": vllm_url,
+                        "models": ["m"],
+                        "suites": ["refusal"],
+                        "budget_usd": 1.0,
+                        "judge_provider": "openai",
+                    },
+                    headers=headers,
+                ).status_code
+                == 403
+            )
+            assert (
+                tc.post(
+                    "/api/v1/batteries",
+                    json={
+                        "name": "agent-gate",
+                        "provider": "vllm",
+                        "host": vllm_url,
+                        "budget_usd": 1.0,
+                        "judge_provider": "claude",
+                    },
+                    headers=headers,
+                ).status_code
+                == 403
+            )
+            assert (
+                tc.post(
+                    "/api/v1/distributed/runs",
+                    json={
+                        "mode": "full",
+                        "eval_request": {
+                            "suite": "refusal",
+                            "provider": "vllm",
+                            "host": vllm_url,
+                            "judge_provider": "claude",
+                        },
+                    },
+                    headers=headers,
+                ).status_code
+                == 403
+            )
+            assert (
+                tc.post(
+                    "/api/v1/evals",
+                    json={
+                        "suite": "refusal",
+                        "provider": "vllm",
+                        "host": vllm_url,
+                        "judge_provider": "bogus",
+                    },
+                    headers=headers,
+                ).status_code
+                == 422
+            )
+
+            # Matching vllm judge_provider inherits approved host and succeeds (202)
+            ok_eval = tc.post(
+                "/api/v1/evals",
+                json={
+                    "suite": "refusal",
+                    "provider": "vllm",
+                    "host": vllm_url,
+                    "judge_provider": "vllm",
+                    "judge_model": "judge-m",
+                },
+                headers=headers,
+            )
+            assert ok_eval.status_code == 202, ok_eval.text
+
+            # Judge-free toolcall (channel=tools) and desk-pass battery must not require Ollama
+            ok_tc = tc.post(
+                "/api/v1/evals",
+                json={
+                    "suite": "toolcall",
+                    "channel": "tools",
+                    "provider": "vllm",
+                    "host": vllm_url,
+                },
+                headers=headers,
+            )
+            assert ok_tc.status_code == 202, ok_tc.text
+
+            ok_desk = tc.post(
+                "/api/v1/batteries",
+                json={
+                    "name": "desk-pass",
+                    "provider": "vllm",
+                    "host": vllm_url,
+                    "budget_usd": 1.0,
+                },
+                headers=headers,
+            )
+            assert ok_desk.status_code == 202, ok_desk.text
+
+            ok_dist_tc = tc.post(
+                "/api/v1/distributed/runs",
+                json={
+                    "mode": "full",
+                    "eval_request": {
+                        "suite": "toolcall",
+                        "channel": "tools",
+                        "provider": "vllm",
+                        "host": vllm_url,
+                    },
+                },
+                headers=headers,
+            )
+            assert ok_dist_tc.status_code == 202, ok_dist_tc.text
+
+        bad_worker = TaskAssignment(
+            assignment_id="a-jp",
+            job_id="j-jp",
+            worker_id="w-1",
+            task_spec={
+                "eval_request": {
+                    "suite": "refusal",
+                    "provider": "vllm",
+                    "host": vllm_url,
+                    "judge_provider": "claude",
+                }
+            },
+        )
+        with pytest.raises(PermissionError, match="allowlist"):
+            await execute_full_run(bad_worker, allowed_hosts={approved})
+
+        ok_worker_tc = TaskAssignment(
+            assignment_id="a-tc",
+            job_id="j-tc",
+            worker_id="w-1",
+            task_spec={
+                "eval_request": {
+                    "suite": "toolcall",
+                    "channel": "tools",
+                    "provider": "vllm",
+                    "host": vllm_url,
+                }
+            },
+        )
+        with patch(
+            "atomics.api._runners.run_eval_suite",
+            new=AsyncMock(return_value={"suite": "toolcall", "overall_score": 0.0}),
+        ):
+            res_tc = await execute_full_run(ok_worker_tc, allowed_hosts={approved})
+        assert res_tc["suite"] == "toolcall"

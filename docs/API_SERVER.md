@@ -288,11 +288,15 @@ poll can still show every phase, including extra multiturn turns and
 at `total`.
 Dashboard `#job=` still shows the current `in_flight` plus the
 fixture / phase / sample tables, not the trail. `POST /evals` accepts
-optional `host`, `judge_host` (CLI `--judge-host`: judge on a second
-Ollama), `category` (comma-separated categories or group aliases on
-`adversarial`, `toolcall`, and `redblue`, CLI `--category` / `--mode`),
+optional `host`, `judge_provider` (CLI `--judge-provider`: defaults to
+`ollama`; shares `host` when matching `provider`, and is subject to
+`--allowed-hosts`), `judge_host` (CLI `--judge-host`), `category`
+(comma-separated categories or group aliases on `adversarial`, `toolcall`,
+and `redblue`, CLI `--category` / `--mode`),
 and `profile` (`profiles/...` YAML on `adversarial`, `refusal`,
-`redblue`, CLI `--profile`). `runs` is 1–3 on `adversarial` / `redblue` / `refusal` /
+`redblue`, CLI `--profile`). Judge-free suites (`codegen`, `desk-pass`,
+and `toolcall` with `channel="tools"` when no judge field is supplied)
+skip judge construction and judge host checks. `runs` is 1–3 on `adversarial` / `redblue` / `refusal` /
 `codereview` / `toolcall`; other
 suites return `422` if `runs > 1`. `channel` is `both` / `tools` /
 `prose` on `toolcall` only (CLI `--channel`). `temperature` (0–2, CLI
@@ -326,7 +330,8 @@ Unlike a single eval, **`budget_usd` has no default** — omit it and the
 request is `422`. Name the models; there is no `--all-local` / discover-
 everything flag (call `GET /models` first). Caps: 8 models, 3 runs, suites
 from `eval`, `adversarial`, `redblue`, `refusal`, `toolcall`, `codereview`
-(note `eval`, not `accuracy`). Optional `host`, `judge_host`, `category`
+(note `eval`, not `accuracy`). Optional `host`, `judge_provider`,
+`judge_host`, `category`
 (comma-separated categories or group aliases when every requested suite is in
 `adversarial`, `toolcall`, `redblue`), and `fixtures` (fixture ID subset; every
 requested suite must match at least one ID) have the same meaning

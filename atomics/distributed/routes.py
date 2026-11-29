@@ -242,13 +242,21 @@ def _validate_distributed_eval_request(
     """Validate `eval_request` upfront against `EvalRequest` and allowed hosts."""
     from pydantic import ValidationError
 
-    from atomics.api._runners import validate_eval_suite
+    from atomics.api._runners import (
+        eval_uses_judge,
+        resolve_judge_host_input,
+        validate_eval_suite,
+    )
     from atomics.api.models import EvalRequest
     from atomics.config import load_settings
     from atomics.providers.factory import ProviderConfigError, resolve_provider_endpoint
 
     had_provider = bool(
         isinstance(eval_request.get("provider"), str) and eval_request["provider"].strip()
+    )
+    had_judge_provider = bool(
+        isinstance(eval_request.get("judge_provider"), str)
+        and eval_request["judge_provider"].strip()
     )
     candidate = dict(eval_request)
     if not had_provider:
@@ -276,15 +284,17 @@ def _validate_distributed_eval_request(
         )
 
     settings = request.app.state.settings
-    if suite != "codegen" and settings.allowed_hosts is not None and not parsed.judge_host:
-        fallback_judge_host = (
-            parsed.host
-            if parsed.provider == "ollama" and parsed.profile is None and parsed.host
-            else None
+    if eval_uses_judge(parsed) and settings.allowed_hosts is not None and not parsed.judge_host:
+        fallback_judge_host = resolve_judge_host_input(
+            parsed.provider,
+            parsed.host,
+            parsed.judge_provider,
+            parsed.judge_host,
+            has_profile=parsed.profile is not None,
         )
         try:
             judge_eff = resolve_provider_endpoint(
-                "ollama",
+                parsed.judge_provider,
                 fallback_judge_host,
                 load_settings(),
                 host_label="eval_request.judge_host",
@@ -301,6 +311,10 @@ def _validate_distributed_eval_request(
         normalized["provider"] = parsed.provider
     else:
         normalized.pop("provider", None)
+    if had_judge_provider:
+        normalized["judge_provider"] = parsed.judge_provider
+    else:
+        normalized.pop("judge_provider", None)
     for key in ("category", "channel", "effort", "reasoning_mode", "fixtures"):
         val = getattr(parsed, key)
         if val is not None:

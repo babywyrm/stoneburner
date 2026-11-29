@@ -32,14 +32,11 @@ from atomics.eval.budget import BudgetMeter, EvalBudget, EvalBudgetExceededError
 
 
 def _step_to_eval(payload: BatteryRequest, step: BatteryStep) -> EvalRequest:
-    judged = step.suite in JUDGED_SUITES
-    return EvalRequest(
+    req = EvalRequest(
         suite=step.suite,
         provider=payload.provider,
         model=payload.model,
-        judge_model=payload.judge_model if judged else None,
         host=payload.host,
-        judge_host=payload.judge_host if judged else None,
         budget_usd=payload.budget_usd,
         thinking=payload.thinking,
         effort=payload.effort,
@@ -50,6 +47,12 @@ def _step_to_eval(payload: BatteryRequest, step: BatteryStep) -> EvalRequest:
         channel=step.channel,
         profile=payload.profile if step.suite in PROFILE_SUITES else None,
     )
+    if step.suite in JUDGED_SUITES:
+        req.judge_provider = payload.judge_provider
+        req.judge_model = payload.judge_model
+        req.judge_host = payload.judge_host
+        req.model_fields_set.add("judge_provider")
+    return req
 
 
 async def _run_provider_test_step(payload: BatteryRequest) -> dict[str, Any]:

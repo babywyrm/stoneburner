@@ -93,7 +93,9 @@ def resolve_eval_request(payload: EvalRequest, settings: AtomicsSettings) -> dic
         "suite": payload.suite,
         "provider": payload.provider,
         "model": payload.model or settings.ollama_model,
-        "judge_model": payload.judge_model or settings.ollama_model,
+        "judge_provider": payload.judge_provider,
+        "judge_model": payload.judge_model
+        or (settings.ollama_model if payload.judge_provider == "ollama" else None),
         "host": resolve_inference_host(payload.provider, payload.host, settings),
         "runs": payload.runs,
     }

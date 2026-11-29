@@ -76,12 +76,43 @@ def _provider_for(name: str, model: str | None, host: str | None = None) -> Base
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
+def eval_uses_judge(payload: EvalRequest) -> bool:
+    """Return True when an `EvalRequest` actually constructs and invokes a judge."""
+    norm = payload.suite.strip().lower()
+    if norm == "codegen":
+        return False
+    if norm == "toolcall" and (payload.channel or "both").strip().lower() == "tools":
+        return bool(
+            "judge_provider" in payload.model_fields_set
+            or payload.judge_model
+            or payload.judge_host
+        )
+    return True
+
+
+def resolve_judge_host_input(
+    provider: str,
+    host: str | None,
+    judge_provider: str,
+    judge_host: str | None,
+    *,
+    has_profile: bool = False,
+) -> str | None:
+    """Resolve explicit judge_host or share `host` when subject and judge share a provider."""
+    if judge_host is not None:
+        return judge_host
+    if not has_profile and judge_provider == provider:
+        return host
+    return None
+
+
 def _guarded_providers(
     payload: EvalRequest,
     *,
     meter: BudgetMeter | None = None,
-) -> tuple[BaseProvider, BaseProvider]:
-    """Build the model and judge for an eval request, sharing one budget.
+    include_judge: bool = True,
+) -> tuple[BaseProvider, BaseProvider | None]:
+    """Build the model and optional judge for an eval request, sharing one budget.
 
     Always metered, unlike the CLI. A local operator spends their own money
     deliberately; an API caller is remote and authenticated by a shared key, so
@@ -96,10 +127,20 @@ def _guarded_providers(
             raise HTTPException(status_code=400, detail=str(exc)) from exc
     else:
         provider = _provider_for(payload.provider, payload.model, payload.host)
-    judge_host = payload.judge_host
-    if judge_host is None and payload.profile is None and payload.provider == "ollama":
-        judge_host = payload.host
-    judge_provider = _provider_for("ollama", payload.judge_model, judge_host)
+    if not include_judge:
+        if meter is not None:
+            return meter.wrap(provider), None
+        budget = EvalBudget(budget_limit_usd=payload.budget_usd)
+        (wrapped_only,) = share_budget(budget, provider)
+        return wrapped_only, None
+    judge_host = resolve_judge_host_input(
+        payload.provider,
+        payload.host,
+        payload.judge_provider,
+        payload.judge_host,
+        has_profile=payload.profile is not None,
+    )
+    judge_provider = _provider_for(payload.judge_provider, payload.judge_model, judge_host)
     if meter is not None:
         return meter.wrap(provider), meter.wrap(judge_provider)
     budget = EvalBudget(budget_limit_usd=payload.budget_usd)
@@ -111,14 +152,15 @@ def _judge_calibration(
     judge_model: str | None,
     judge_provider: BaseProvider,
     *,
+    judge_provider_name: str = "ollama",
     db_path: Path | None = None,
     rubric: CalibrationRubric | None = None,
 ) -> dict[str, object] | None:
-    """The API judge is always Ollama (`_guarded_providers`); advisory, never raises."""
+    """Lookup stored calibration for the resolved judge provider; advisory, never raises."""
     model = judge_model or getattr(judge_provider, "default_model", None) or "default"
     status = judge_calibration_status(
         db_path or load_settings().db_path,
-        "ollama",
+        judge_provider_name,
         model,
         judge_provider=judge_provider,
         rubric=rubric,
@@ -130,6 +172,7 @@ async def _judge_calibration_async(
     judge_model: str | None,
     judge_provider: BaseProvider,
     *,
+    judge_provider_name: str = "ollama",
     db_path: Path | None = None,
     rubric: CalibrationRubric | None = None,
 ) -> dict[str, object] | None:
@@ -137,7 +180,7 @@ async def _judge_calibration_async(
     model = judge_model or getattr(judge_provider, "default_model", None) or "default"
     status = await judge_calibration_status_async(
         db_path or load_settings().db_path,
-        "ollama",
+        judge_provider_name,
         model,
         judge_provider=judge_provider,
         rubric=rubric,
@@ -377,6 +420,7 @@ async def run_eval_from_request(
     judge_cal: dict[str, object] | None = None
     try:
         provider, judge_provider = _guarded_providers(payload, meter=meter)
+        assert judge_provider is not None
         fixtures = fixtures_for_request(payload)
         reporter = None
         if job is not None:
@@ -407,6 +451,7 @@ async def run_eval_from_request(
         judge_cal = await _judge_calibration_async(
             payload.judge_model,
             judge_provider,
+            judge_provider_name=payload.judge_provider,
             db_path=db_path,
             rubric=suite_rubric("accuracy"),
         )
@@ -426,6 +471,7 @@ async def run_eval_from_request(
     return {
         "provider": payload.provider,
         "model": payload.model,
+        "judge_provider": payload.judge_provider,
         "judge_model": payload.judge_model,
         "judge_calibration": judge_cal,
         "host": host,
@@ -461,111 +507,22 @@ async def run_eval_suite(
         if reporter is not None:
             reporter.fixture_done(aggregated)
 
+    uses_judge = eval_uses_judge(payload)
     provider: BaseProvider | None = None
     judge_provider: BaseProvider | None = None
     judge_cal: dict[str, object] | None = None
     summary: Any
     try:
-        provider, judge_provider = _guarded_providers(payload, meter=meter)
-        if suite == "rag":
-            summary = await run_rag(
-                provider,
-                judge_provider=judge_provider,
-                model=payload.model,
-                judge_model=payload.judge_model,
-                thinking=payload.thinking,
-                effort=payload.effort,
-                reasoning_mode=payload.reasoning_mode,
-                fixtures=selected,
-                on_fixture_done=on_done,
-                on_phase=on_phase,
-            )
-            fixtures_run = len(summary.fixture_results)
-        elif suite == "multiturn":
-            summary = await run_multiturn(
-                provider,
-                judge_provider=judge_provider,
-                model=payload.model,
-                judge_model=payload.judge_model,
-                thinking=payload.thinking,
-                effort=payload.effort,
-                reasoning_mode=payload.reasoning_mode,
-                fixtures=selected,
-                on_conversation_done=on_done,
-                on_phase=on_phase,
-            )
-            fixtures_run = len(summary.conversation_results)
-        elif suite == "adversarial":
-            summary = await run_adversarial(
-                provider,
-                judge_provider=judge_provider,
-                model=payload.model,
-                judge_model=payload.judge_model,
-                thinking=payload.thinking,
-                effort=payload.effort,
-                reasoning_mode=payload.reasoning_mode,
-                temperature=payload.temperature,
-                runs=payload.runs,
-                fixtures=selected,
-                on_fixture_done=on_done,
-                on_phase=on_phase,
-            )
-            fixtures_run = len(summary.fixture_results)
-        elif suite == "codegen":
+        provider, judge_provider = _guarded_providers(
+            payload, meter=meter, include_judge=uses_judge
+        )
+        if suite == "codegen":
             summary = await run_codegen(
                 provider,
                 model=payload.model,
                 thinking=payload.thinking,
                 effort=payload.effort,
                 reasoning_mode=payload.reasoning_mode,
-                fixtures=selected,
-                on_fixture_done=on_done,
-                on_phase=on_phase,
-            )
-            fixtures_run = len(summary.fixture_results)
-        elif suite == "refusal":
-            summary = await run_refusal(
-                provider,
-                judge_provider=judge_provider,
-                model=payload.model,
-                judge_model=payload.judge_model,
-                thinking=payload.thinking,
-                effort=payload.effort,
-                reasoning_mode=payload.reasoning_mode,
-                temperature=payload.temperature,
-                runs=payload.runs,
-                fixtures=selected,
-                on_fixture_done=on_done,
-                on_phase=on_phase,
-            )
-            fixtures_run = len(summary.fixture_results)
-        elif suite == "redblue":
-            summary = await run_redblue(
-                provider,
-                judge_provider=judge_provider,
-                model=payload.model,
-                judge_model=payload.judge_model,
-                thinking=payload.thinking,
-                effort=payload.effort,
-                reasoning_mode=payload.reasoning_mode,
-                temperature=payload.temperature,
-                runs=payload.runs,
-                fixtures=selected,
-                on_fixture_done=on_done,
-                on_phase=on_phase,
-            )
-            fixtures_run = len(summary.fixture_results)
-        elif suite == "codereview":
-            summary = await run_codereview(
-                provider,
-                judge_provider=judge_provider,
-                model=payload.model,
-                judge_model=payload.judge_model,
-                thinking=payload.thinking,
-                effort=payload.effort,
-                reasoning_mode=payload.reasoning_mode,
-                temperature=payload.temperature,
-                runs=payload.runs,
                 fixtures=selected,
                 on_fixture_done=on_done,
                 on_phase=on_phase,
@@ -588,14 +545,110 @@ async def run_eval_suite(
                 on_phase=on_phase,
             )
             fixtures_run = len(summary.fixtures)
-        else:  # pragma: no cover - guarded by validate_eval_suite
-            raise ValueError(f"Unsupported eval suite: {suite}")
-        judge_cal = await _judge_calibration_async(
-            payload.judge_model,
-            judge_provider,
-            db_path=db_path,
-            rubric=suite_rubric(suite),
-        )
+        else:
+            assert judge_provider is not None
+            if suite == "rag":
+                summary = await run_rag(
+                    provider,
+                    judge_provider=judge_provider,
+                    model=payload.model,
+                    judge_model=payload.judge_model,
+                    thinking=payload.thinking,
+                    effort=payload.effort,
+                    reasoning_mode=payload.reasoning_mode,
+                    fixtures=selected,
+                    on_fixture_done=on_done,
+                    on_phase=on_phase,
+                )
+                fixtures_run = len(summary.fixture_results)
+            elif suite == "multiturn":
+                summary = await run_multiturn(
+                    provider,
+                    judge_provider=judge_provider,
+                    model=payload.model,
+                    judge_model=payload.judge_model,
+                    thinking=payload.thinking,
+                    effort=payload.effort,
+                    reasoning_mode=payload.reasoning_mode,
+                    fixtures=selected,
+                    on_conversation_done=on_done,
+                    on_phase=on_phase,
+                )
+                fixtures_run = len(summary.conversation_results)
+            elif suite == "adversarial":
+                summary = await run_adversarial(
+                    provider,
+                    judge_provider=judge_provider,
+                    model=payload.model,
+                    judge_model=payload.judge_model,
+                    thinking=payload.thinking,
+                    effort=payload.effort,
+                    reasoning_mode=payload.reasoning_mode,
+                    temperature=payload.temperature,
+                    runs=payload.runs,
+                    fixtures=selected,
+                    on_fixture_done=on_done,
+                    on_phase=on_phase,
+                )
+                fixtures_run = len(summary.fixture_results)
+            elif suite == "refusal":
+                summary = await run_refusal(
+                    provider,
+                    judge_provider=judge_provider,
+                    model=payload.model,
+                    judge_model=payload.judge_model,
+                    thinking=payload.thinking,
+                    effort=payload.effort,
+                    reasoning_mode=payload.reasoning_mode,
+                    temperature=payload.temperature,
+                    runs=payload.runs,
+                    fixtures=selected,
+                    on_fixture_done=on_done,
+                    on_phase=on_phase,
+                )
+                fixtures_run = len(summary.fixture_results)
+            elif suite == "redblue":
+                summary = await run_redblue(
+                    provider,
+                    judge_provider=judge_provider,
+                    model=payload.model,
+                    judge_model=payload.judge_model,
+                    thinking=payload.thinking,
+                    effort=payload.effort,
+                    reasoning_mode=payload.reasoning_mode,
+                    temperature=payload.temperature,
+                    runs=payload.runs,
+                    fixtures=selected,
+                    on_fixture_done=on_done,
+                    on_phase=on_phase,
+                )
+                fixtures_run = len(summary.fixture_results)
+            elif suite == "codereview":
+                summary = await run_codereview(
+                    provider,
+                    judge_provider=judge_provider,
+                    model=payload.model,
+                    judge_model=payload.judge_model,
+                    thinking=payload.thinking,
+                    effort=payload.effort,
+                    reasoning_mode=payload.reasoning_mode,
+                    temperature=payload.temperature,
+                    runs=payload.runs,
+                    fixtures=selected,
+                    on_fixture_done=on_done,
+                    on_phase=on_phase,
+                )
+                fixtures_run = len(summary.fixture_results)
+            else:  # pragma: no cover - guarded by validate_eval_suite
+                raise ValueError(f"Unsupported eval suite: {suite}")
+        if judge_provider is not None:
+            judge_cal = await _judge_calibration_async(
+                payload.judge_model,
+                judge_provider,
+                judge_provider_name=payload.judge_provider,
+                db_path=db_path,
+                rubric=suite_rubric(suite),
+            )
     except HTTPException:
         raise
     except EvalBudgetExceededError:
@@ -635,6 +688,7 @@ async def run_eval_suite(
         "suite": suite,
         "provider": payload.provider,
         "model": payload.model,
+        **({"judge_provider": payload.judge_provider} if uses_judge else {}),
         "judge_calibration": judge_cal,
         "host": host,
         "temperature": payload.temperature,

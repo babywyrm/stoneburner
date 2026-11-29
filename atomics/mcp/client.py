@@ -189,6 +189,7 @@ class AtomicsApiClient:
         provider: str,
         model: str | None = None,
         host: str | None = None,
+        judge_provider: str | None = None,
         judge_model: str | None = None,
         fixtures: list[str] | None = None,
         category: str | None = None,
@@ -211,6 +212,8 @@ class AtomicsApiClient:
             payload["model"] = model
         if host is not None:
             payload["host"] = host
+        if judge_provider is not None:
+            payload["judge_provider"] = judge_provider
         if judge_model is not None:
             payload["judge_model"] = judge_model
         if fixtures is not None:
@@ -244,6 +247,7 @@ class AtomicsApiClient:
         budget_usd: float,
         fixtures: list[str] | None = None,
         category: str | None = None,
+        judge_provider: str | None = None,
         judge_model: str | None = None,
         runs: int = 1,
         thinking: bool | None = None,
@@ -266,6 +270,8 @@ class AtomicsApiClient:
             payload["category"] = category
         if temperature is not None:
             payload["temperature"] = temperature
+        if judge_provider is not None:
+            payload["judge_provider"] = judge_provider
         if judge_model is not None:
             payload["judge_model"] = judge_model
         if thinking is not None:
@@ -287,6 +293,7 @@ class AtomicsApiClient:
         provider: str,
         budget_usd: float,
         model: str | None = None,
+        judge_provider: str | None = None,
         judge_model: str | None = None,
         judge_host: str | None = None,
         host: str | None = None,
@@ -308,6 +315,8 @@ class AtomicsApiClient:
             payload["temperature"] = temperature
         if model is not None:
             payload["model"] = model
+        if judge_provider is not None:
+            payload["judge_provider"] = judge_provider
         if judge_model is not None:
             payload["judge_model"] = judge_model
         if judge_host is not None:

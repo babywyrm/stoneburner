@@ -63,6 +63,17 @@ def _normalize_provider_field(value: str) -> str:
     return cleaned
 
 
+def _normalize_judge_provider_field(value: str) -> str:
+    from atomics.providers.factory import PROVIDER_NAMES
+
+    cleaned = _normalize_provider_field(value)
+    if cleaned not in PROVIDER_NAMES:
+        raise ValueError(
+            f"Unknown judge_provider {value!r}. Expected one of: {', '.join(PROVIDER_NAMES)}"
+        )
+    return cleaned
+
+
 def _normalize_effort_field(value: str | None) -> str | None:
     from atomics.providers.effort import EffortError, normalize_effort
 
@@ -122,6 +133,7 @@ class EvalRequest(BaseModel):
     suite: str
     provider: str
     model: str | None = None
+    judge_provider: str = "ollama"
     judge_model: str | None = None
     host: str | None = None
     fixtures: list[str] | None = Field(default=None, max_length=MAX_FIXTURES)
@@ -142,6 +154,11 @@ class EvalRequest(BaseModel):
     @classmethod
     def _normalize_provider(cls, value: str) -> str:
         return _normalize_provider_field(value)
+
+    @field_validator("judge_provider")
+    @classmethod
+    def _normalize_judge_provider(cls, value: str) -> str:
+        return _normalize_judge_provider_field(value)
 
     @field_validator("suite")
     @classmethod
@@ -245,6 +262,7 @@ class SweepRequest(BaseModel):
     suites: list[str] = Field(min_length=1)
     fixtures: list[str] | None = Field(default=None, max_length=MAX_FIXTURES)
     category: str | None = Field(default=None, max_length=MAX_CATEGORY_LENGTH)
+    judge_provider: str = "ollama"
     judge_model: str | None = None
     runs: int = Field(default=1, ge=1, le=MAX_SWEEP_RUNS)
     thinking: bool | None = None
@@ -259,6 +277,11 @@ class SweepRequest(BaseModel):
     @classmethod
     def _normalize_provider(cls, value: str) -> str:
         return _normalize_provider_field(value)
+
+    @field_validator("judge_provider")
+    @classmethod
+    def _normalize_judge_provider(cls, value: str) -> str:
+        return _normalize_judge_provider_field(value)
 
     @field_validator("effort")
     @classmethod
@@ -302,6 +325,7 @@ class BatteryRequest(BaseModel):
     provider: str
     model: str | None = None
     budget_usd: float = Field(gt=0, le=MAX_EVAL_BUDGET_USD)
+    judge_provider: str = "ollama"
     judge_model: str | None = None
     judge_host: str | None = None
     host: str | None = None
@@ -348,6 +372,11 @@ class BatteryRequest(BaseModel):
     @classmethod
     def _normalize_provider(cls, value: str) -> str:
         return _normalize_provider_field(value)
+
+    @field_validator("judge_provider")
+    @classmethod
+    def _normalize_judge_provider(cls, value: str) -> str:
+        return _normalize_judge_provider_field(value)
 
     @field_validator("name")
     @classmethod

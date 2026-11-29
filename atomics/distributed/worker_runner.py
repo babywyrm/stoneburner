@@ -245,7 +245,11 @@ async def execute_full_run(
             raw_eval.get("host") or raw_eval.get("judge_host") or raw_eval.get("profile")
         ):
             raise PermissionError("worker --lock-host forbids caller host overrides")
-        from atomics.api._runners import run_eval_suite
+        from atomics.api._runners import (
+            eval_uses_judge,
+            resolve_judge_host_input,
+            run_eval_suite,
+        )
         from atomics.api.models import EvalRequest
 
         eval_payload = dict(raw_eval)
@@ -279,18 +283,16 @@ async def execute_full_run(
                 _check_worker_outbound(
                     eff_eval_host, label="host", compiled_allowed=compiled_allowed
                 )
-            if eval_req.suite != "codegen":
-                eff_judge_in = (
-                    eval_req.judge_host
-                    if eval_req.judge_host is not None
-                    else (
-                        eval_req.host
-                        if eval_req.profile is None and eval_req.provider == "ollama"
-                        else None
-                    )
+            if eval_uses_judge(eval_req):
+                eff_judge_in = resolve_judge_host_input(
+                    eval_req.provider,
+                    eval_req.host,
+                    eval_req.judge_provider,
+                    eval_req.judge_host,
+                    has_profile=eval_req.profile is not None,
                 )
                 eff_judge = resolve_provider_endpoint(
-                    "ollama", eff_judge_in, app_settings, host_label="judge_host"
+                    eval_req.judge_provider, eff_judge_in, app_settings, host_label="judge_host"
                 )
                 _check_worker_outbound(
                     eff_judge, label="judge_host", compiled_allowed=compiled_allowed

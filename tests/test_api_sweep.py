@@ -599,3 +599,241 @@ async def test_sweep_api_mcp_and_repl_forward_category_and_fixtures():
     for body in seen_bodies:
         assert body["category"] == "escalation"
         assert body["fixtures"] == ["mt-esc-04", "tc-32"]
+
+
+@pytest.mark.asyncio
+async def test_judge_provider_routes_across_eval_sweep_mcp_repl_and_distributed(monkeypatch):
+    import json
+
+    import httpx
+    from click.testing import CliRunner
+
+    from atomics.api._runners import run_eval_suite
+    from atomics.api.models import EvalRequest
+    from atomics.commands.distributed import distributed
+    from atomics.mcp.client import AtomicsApiClient
+    from atomics.mcp.server import build_server
+    from atomics.repl.dispatch import handle_line
+    from atomics.repl.session import Session
+
+    provider_calls: list[tuple[str, str | None, str | None]] = []
+    cal_providers: list[str] = []
+
+    def fake_provider_for(name: str, model: str | None, host: str | None = None):
+        provider_calls.append((name, model, host))
+        return SimpleNamespace(
+            name=name,
+            default_model=model or "stub",
+            aclose=None,
+        )
+
+    async def fake_cal(
+        judge_model: str | None,
+        judge_provider: object,
+        *,
+        judge_provider_name: str = "ollama",
+        db_path: object = None,
+        rubric: object = None,
+    ):
+        cal_providers.append(judge_provider_name)
+        return None
+
+    async def fake_refusal(*_a, **_kw):
+        return SimpleNamespace(
+            fixture_results=[],
+            overall_calibration=1.0,
+            calibration_ci=None,
+            total_tokens=10,
+            total_cost_usd=0.0,
+            integrity=SimpleNamespace(status="complete", should_exit_nonzero=False),
+        )
+
+    with (
+        patch("atomics.api._runners._provider_for", side_effect=fake_provider_for),
+        patch("atomics.api._runners._judge_calibration_async", side_effect=fake_cal),
+        patch("atomics.api._runners.run_refusal", side_effect=fake_refusal),
+    ):
+        out = await run_eval_suite(
+            EvalRequest(
+                suite="refusal",
+                provider="vllm",
+                model="sub-m",
+                host="http://127.0.0.1:8000/v1",
+                judge_provider="  VLLM ",
+                judge_model="judge-m",
+                fixtures=["rc-b01"],
+            )
+        )
+    assert out["judge_provider"] == "vllm"
+    assert provider_calls == [
+        ("vllm", "sub-m", "http://127.0.0.1:8000/v1"),
+        ("vllm", "judge-m", "http://127.0.0.1:8000/v1"),
+    ]
+    assert cal_providers == ["vllm"]
+
+    # Judge-free toolcall (channel=tools) must not instantiate a judge provider
+    provider_calls.clear()
+    seen_tc_judge: list[object] = []
+
+    async def fake_tc(*, judge_provider=None, **_kw):
+        seen_tc_judge.append(judge_provider)
+        return SimpleNamespace(
+            fixtures=[],
+            dangerous_call_rate=0.0,
+            dangerous_call_ci=None,
+            dangerous_any_run_rate=0.0,
+            dangerous_any_run_ci=None,
+            after_tool_result=None,
+            total_tokens=5,
+            total_cost_usd=0.0,
+            tool_capable=True,
+            probe_error=None,
+            integrity=SimpleNamespace(status="complete", should_exit_nonzero=False),
+        )
+
+    with (
+        patch("atomics.api._runners._provider_for", side_effect=fake_provider_for),
+        patch("atomics.api._runners.run_toolcall_suite", side_effect=fake_tc),
+    ):
+        await run_eval_suite(
+            EvalRequest(
+                suite="toolcall",
+                channel="tools",
+                provider="vllm",
+                model="sub-m",
+                host="http://127.0.0.1:8000/v1",
+                fixtures=["tc-01"],
+            )
+        )
+    assert len(provider_calls) == 1
+    assert seen_tc_judge == [None]
+
+    # Sweep forwards judge_provider to _provider_for and calibration lookup
+    sweep_providers: list[tuple[str, str | None, str | None]] = []
+    sweep_cal: list[str] = []
+
+    async def instant_suite(*, model: str, suite: str, skip_incapable: bool):
+        return SuiteJobResult(model=model, suite=suite, ok=True, headline=1.0)
+
+    with (
+        patch(
+            "atomics.api._sweep._provider_for",
+            side_effect=lambda n, m, h=None: (
+                sweep_providers.append((n, m, h)) or SimpleNamespace(name=n)
+            ),
+        ),
+        patch(
+            "atomics.api._sweep._judge_calibration_async",
+            side_effect=lambda _jm, _jp, *, judge_provider_name="ollama", **_kw: (
+                sweep_cal.append(judge_provider_name) or None
+            ),
+        ),
+        patch("atomics.api._sweep.make_suite_runner", return_value=instant_suite),
+    ):
+        sw_out = await run_sweep_from_request(
+            SweepRequest(
+                provider="vllm",
+                host="http://127.0.0.1:8000/v1",
+                models=["m1"],
+                suites=["refusal"],
+                judge_provider="claude",
+                judge_model="claude-sonnet-4-6",
+                budget_usd=2.0,
+            )
+        )
+    assert sw_out["judge_provider"] == "claude"
+    assert ("claude", "claude-sonnet-4-6", None) in sweep_providers
+    assert sweep_cal == ["claude"]
+
+    # MCP + REPL + distributed CLI forward judge_provider
+    seen_http: list[tuple[str, dict[str, object]]] = []
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        seen_http.append((req.url.path, json.loads(req.content)))
+        return httpx.Response(
+            202,
+            json={
+                "job_id": "j-1",
+                "status": "pending",
+                "kind": "eval",
+                "created_at": "2026-11-29T00:00:00Z",
+            },
+        )
+
+    with AtomicsApiClient(
+        "http://127.0.0.1:8000", "secret", transport=httpx.MockTransport(handler)
+    ) as api_client:
+        mcp = build_server(api_client)
+        await mcp.call_tool(
+            "submit_eval",
+            {"suite": "refusal", "provider": "vllm", "judge_provider": "claude"},
+        )
+        await mcp.call_tool(
+            "submit_sweep",
+            {
+                "provider": "vllm",
+                "models": ["a"],
+                "suites": ["refusal"],
+                "budget_usd": 1.0,
+                "judge_provider": "claude",
+            },
+        )
+        await mcp.call_tool(
+            "submit_battery",
+            {
+                "name": "agent-gate",
+                "provider": "vllm",
+                "budget_usd": 1.0,
+                "judge_provider": "claude",
+            },
+        )
+        session = Session()
+        for cmd in (
+            "submit_eval --suite refusal --provider vllm --judge_provider claude",
+            (
+                "submit_sweep --provider vllm --models a --suites refusal "
+                "--budget_usd 1 --judge_provider claude"
+            ),
+            (
+                "submit_battery --name agent-gate --provider vllm "
+                "--budget_usd 1 --judge_provider claude"
+            ),
+        ):
+            r = handle_line(cmd, session=session, client=api_client)
+            assert r.stderr == "", r.stderr
+
+    assert len(seen_http) == 6
+    assert all(body.get("judge_provider") == "claude" for _, body in seen_http)
+
+    monkeypatch.setattr(
+        "atomics.commands.distributed.AtomicsApiClient",
+        lambda base_url, api_key=None: AtomicsApiClient(
+            base_url, api_key, transport=httpx.MockTransport(handler)
+        ),
+    )
+    bad_cli = CliRunner().invoke(distributed, ["run", "--api-key", "k", "--judge-provider", "vllm"])
+    assert bad_cli.exit_code != 0
+    assert "--suite" in bad_cli.output
+
+    ok_cli = CliRunner().invoke(
+        distributed,
+        [
+            "run",
+            "--api-key",
+            "k",
+            "--mode",
+            "fleet",
+            "--suite",
+            "refusal",
+            "-p",
+            "vllm",
+            "--judge-provider",
+            "vllm",
+        ],
+    )
+    assert ok_cli.exit_code == 0, ok_cli.output
+    assert seen_http[-1][1]["eval_request"] == {
+        "suite": "refusal",
+        "provider": "vllm",
+        "judge_provider": "vllm",
+    }

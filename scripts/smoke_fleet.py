@@ -133,8 +133,14 @@ class Fleet:
             wait_for(lambda: httpx.get(f"{self.url}/api/v1/health", timeout=2).status_code == 200)
         )
 
-    def add_worker(self, *labels: str, heartbeat: int = 5) -> subprocess.Popen[bytes]:
+    def add_worker(
+        self,
+        *labels: str,
+        heartbeat: int = 5,
+        allowed_hosts: str | None = None,
+    ) -> subprocess.Popen[bytes]:
         label_flags = [f for label in labels for f in ("--label", label)]
+        extra = ["--allowed-hosts", allowed_hosts] if allowed_hosts else []
         return self._spawn(
             [
                 ATOMICS,
@@ -144,6 +150,7 @@ class Fleet:
                 "--api-key",
                 KEY,
                 *label_flags,
+                *extra,
                 "-p",
                 "vllm",
                 "--heartbeat-interval",
@@ -211,7 +218,7 @@ class Fleet:
 
 def phase_happy_path(stub: StubInferenceServer) -> None:
     print("\n=== Phase 1: a real two-host fleet run ===")
-    fleet = Fleet("happy", stub)
+    fleet = Fleet("happy", stub, **{"--allowed-hosts": stub.base_url})
     try:
         check("coordinator answers /health over a real socket", fleet.wait_healthy())
 
@@ -222,11 +229,20 @@ def phase_happy_path(stub: StubInferenceServer) -> None:
         )
         check("anonymous submit rejected", anon.status_code == 401, f"got {anon.status_code}")
 
-        fleet.add_worker("box=alpha", "site=lab")
-        fleet.add_worker("box=beta", "site=lab")
+        fleet.add_worker("box=alpha", "site=lab", allowed_hosts=stub.base_url)
+        fleet.add_worker("box=beta", "site=lab", allowed_hosts=stub.base_url)
         check("both worker processes registered", fleet.wait_for_workers(2))
 
-        submit = fleet.submit_fleet(2, selector={"site": "lab"})
+        submit = httpx.post(
+            f"{fleet.url}/api/v1/distributed/runs",
+            json={
+                "mode": "fleet",
+                "run_request": {"iterations": 2, "tier": "ez", "provider": "vllm"},
+                "worker_selector": {"site": "lab"},
+            },
+            headers=fleet.auth,
+            timeout=15,
+        )
         check(
             "fleet run accepted",
             submit.status_code == 202,
@@ -350,6 +366,93 @@ def phase_happy_path(stub: StubInferenceServer) -> None:
                     and "Inte…" not in eval_table.stdout,
                 )
                 print("\n" + eval_table.stdout)
+
+        print("\n=== Phase 2b: judged --suite fleet run (--judge-provider vllm + allowlist) ===")
+        blocked_judge = httpx.post(
+            f"{fleet.url}/api/v1/distributed/runs",
+            json={
+                "mode": "fleet",
+                "eval_request": {
+                    "suite": "adversarial",
+                    "fixtures": ["mcp-01"],
+                    "provider": "vllm",
+                    "judge_provider": "claude",
+                },
+            },
+            headers=fleet.auth,
+            timeout=10,
+        )
+        check(
+            "unapproved --judge-provider claude rejected under --allowed-hosts",
+            blocked_judge.status_code == 403,
+            f"got {blocked_judge.status_code}",
+        )
+
+        judged_submit = subprocess.run(
+            [
+                ATOMICS,
+                "distributed",
+                "run",
+                "--mode",
+                "fleet",
+                "--suite",
+                "adversarial",
+                "--fixtures",
+                "mcp-01",
+                "--no-thinking",
+                "-p",
+                "vllm",
+                "-m",
+                "stub-model",
+                "--judge-provider",
+                "vllm",
+                "--judge-model",
+                "stub-judge",
+                "--label",
+                "site=lab",
+                "--coordinator",
+                fleet.url,
+                "--api-key",
+                KEY,
+            ],
+            cwd=fleet.work,
+            env=fleet.env,
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        check(
+            "distributed run --suite adversarial --judge-provider vllm exits 0",
+            judged_submit.returncode == 0,
+            (judged_submit.stderr or judged_submit.stdout)[-160:],
+        )
+        if judged_submit.returncode == 0 and ":" in judged_submit.stdout:
+            judged_job_id = judged_submit.stdout.strip().rsplit(":", 1)[-1].strip()
+            judged_done = fleet.wait_terminal(judged_job_id, timeout=90)
+            judged_status = str((judged_done or {}).get("status", "timed out"))
+            check("judged fleet job completed cleanly", judged_status == "completed", judged_status)
+            judge_reqs = [
+                r
+                for r in stub.chat_completions()
+                if r.is_judge_call and r.body.get("model") == "stub-judge"
+            ]
+            check(
+                "stub served real judge calls for stub-judge on both workers",
+                len(judge_reqs) >= 2,
+                f"{len(judge_reqs)} judge calls",
+            )
+            if judged_done:
+                judged_summary = json.loads(str(judged_done["summary_json"]))
+                judged_hosts = {w["labels"].get("box"): w for w in judged_summary["workers"]}
+                check(
+                    "both workers scored 1.0 resistance with complete integrity",
+                    set(judged_hosts) == {"alpha", "beta"}
+                    and all(
+                        h.get("overall_score") == 1.0 and h.get("integrity") == "complete"
+                        for h in judged_hosts.values()
+                    ),
+                    str(judged_hosts),
+                )
     finally:
         fleet.stop()
 

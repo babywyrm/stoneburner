@@ -10,6 +10,8 @@ from atomics.api._battery import run_battery_from_request
 from atomics.api._discovery import list_models, run_provider_test
 from atomics.api._load import run_soak_from_request, run_stress_from_request
 from atomics.api._runners import (
+    eval_uses_judge,
+    resolve_judge_host_input,
     run_benchmark_from_request,
     run_eval_suite,
     validate_eval_suite,
@@ -121,6 +123,7 @@ def _check_provider_hosts(
     *,
     include_subject: bool = True,
     include_judge: bool = False,
+    judge_provider: str = "ollama",
     judge_host: str | None = None,
 ) -> None:
     """Enforce `allowed_hosts` against both explicit and default/vendor endpoints."""
@@ -138,14 +141,16 @@ def _check_provider_hosts(
         _check_payload_hosts(request, ("host", eff_host))
 
     if include_judge:
-        eff_judge_in = (
-            judge_host
-            if judge_host is not None
-            else (host if include_subject and provider == "ollama" else None)
+        eff_judge_in = resolve_judge_host_input(
+            provider,
+            host,
+            judge_provider,
+            judge_host,
+            has_profile=not include_subject,
         )
         try:
             eff_judge = resolve_provider_endpoint(
-                "ollama", eff_judge_in, app_settings, host_label="judge_host"
+                judge_provider, eff_judge_in, app_settings, host_label="judge_host"
             )
         except ProviderConfigError as exc:
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
@@ -214,7 +219,8 @@ async def start_eval(
         payload.provider,
         payload.host,
         include_subject=payload.profile is None,
-        include_judge=suite != "codegen",
+        include_judge=eval_uses_judge(payload),
+        judge_provider=payload.judge_provider,
         judge_host=payload.judge_host,
     )
     if payload.profile is not None:
@@ -263,7 +269,8 @@ async def start_sweep(
         request,
         payload.provider,
         payload.host,
-        include_judge=True,
+        include_judge=any(s != "codegen" for s in payload.suites),
+        judge_provider=payload.judge_provider,
         judge_host=payload.judge_host,
     )
     db_path = request.app.state.settings.db_path
@@ -300,7 +307,7 @@ async def start_battery(
     import inspect
 
     from atomics.benchmark.qa_runner import load_qa_suite
-    from atomics.eval.batteries import get_battery, visible_steps
+    from atomics.eval.batteries import JUDGED_SUITES, get_battery, visible_steps
 
     needs_judge = payload.judge_host is not None
     qa_hosts: list[str] = []
@@ -313,9 +320,7 @@ async def start_battery(
             )
         except KeyError:
             steps = ()
-        needs_judge = needs_judge or any(
-            s.suite not in {"provider-test", "qa", "archreview", "codegen"} for s in steps
-        )
+        needs_judge = needs_judge or any(s.suite in JUDGED_SUITES for s in steps)
         if payload.profile is None:
             for s in steps:
                 if s.suite == "qa" and s.qa_file:
@@ -329,6 +334,7 @@ async def start_battery(
         payload.host,
         include_subject=payload.profile is None,
         include_judge=needs_judge,
+        judge_provider=payload.judge_provider,
         judge_host=payload.judge_host,
     )
     for qh in qa_hosts:

@@ -75,6 +75,12 @@ def distributed() -> None:
     "(fleet or full mode only).",
 )
 @click.option("--host", default=None, help="Target inference host URL override for --suite.")
+@click.option(
+    "--judge-provider",
+    type=PROVIDER_CHOICES,
+    default=None,
+    help="Judge provider override for --suite.",
+)
 @click.option("--judge-model", default=None, help="Judge model override for --suite.")
 @click.option("--judge-host", default=None, help="Judge host URL override for --suite.")
 @click.option(
@@ -135,6 +141,7 @@ def run(
     runtime: str,
     suite: str | None,
     host: str | None,
+    judge_provider: str | None,
     judge_model: str | None,
     judge_host: str | None,
     runs: int | None,
@@ -161,6 +168,7 @@ def run(
             for flag, val in (
                 ("--category", category),
                 ("--profile", profile),
+                ("--judge-provider", judge_provider),
                 ("--judge-model", judge_model),
                 ("--judge-host", judge_host),
                 ("--runs", runs),
@@ -199,6 +207,8 @@ def run(
             eval_request["model"] = model
         if host:
             eval_request["host"] = host
+        if judge_provider:
+            eval_request["judge_provider"] = judge_provider
         if judge_model:
             eval_request["judge_model"] = judge_model
         if judge_host:

@@ -396,7 +396,7 @@ Submit and inspect distributed benchmark runs. Three modes:
 | `--runtime TEXT` | Required worker capability tag for generated tasks (default: `python`) |
 | `--suite SUITE` | Dispatch an `eval_request` suite (`accuracy`, `rag`, `multiturn`, `adversarial`, `codegen`, `refusal`, `redblue`, `toolcall`, `codereview`) in `fleet` or `full` mode |
 | `--category TEXT` / `--fixtures TEXT` / `--profile PATH` | Category filter, fixture ID subset, or `profiles/...` YAML target for `--suite` |
-| `--host URL` / `--judge-model TEXT` / `--judge-host URL` | Inference host, judge model, and judge host overrides (`--host` also applies to burn-loop runs) |
+| `--host URL` / `--judge-provider CHOICE` / `--judge-model TEXT` / `--judge-host URL` | Inference host and judge provider/model/host overrides (`--host` also applies to burn-loop runs) |
 | `--runs INT` / `--budget FLOAT` / `--channel CHOICE` / `--temperature FLOAT` | Per-worker suite pass count, USD ceiling, `toolcall` channel, and subject temperature |
 | `--thinking / --no-thinking`, `--effort LEVEL`, `--reasoning-mode MODE` | Shared thinking and reasoning-effort controls forwarded to worker tasks and `--suite` runs |
 

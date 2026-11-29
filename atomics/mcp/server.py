@@ -170,6 +170,7 @@ def build_server(client: AtomicsApiClient | None = None) -> MCPServer:
         provider: str,
         model: str | None = None,
         host: str | None = None,
+        judge_provider: str | None = None,
         judge_model: str | None = None,
         fixtures: list[str] | None = None,
         category: str | None = None,
@@ -192,8 +193,9 @@ def build_server(client: AtomicsApiClient | None = None) -> MCPServer:
         on `adversarial`, `toolcall`, or `redblue` (CLI `--category` / `--mode`).
         `budget_usd` caps the combined spend; leave it unset to accept
         the server's default ceiling. `host` is the inference endpoint
-        (same meaning as `list_models`). `judge_host` is the judge endpoint
-        when it differs from `host`. `profile` is an optional relative
+        (same meaning as `list_models`). `judge_provider` / `judge_model` /
+        `judge_host` configure the judge (defaults to `ollama`; never use the
+        model under test). `profile` is an optional relative
         `profiles/...` YAML path on `adversarial`, `refusal`, or `redblue`
         (CLI `--profile`). `runs` is 1–3 on `adversarial`,
         `redblue`, `refusal`, `codereview`, and `toolcall` only. `channel` is `both`, `tools`, or
@@ -210,6 +212,7 @@ def build_server(client: AtomicsApiClient | None = None) -> MCPServer:
             provider=provider,
             model=model,
             host=host,
+            judge_provider=judge_provider,
             judge_model=judge_model,
             fixtures=fixtures,
             category=category,
@@ -232,6 +235,7 @@ def build_server(client: AtomicsApiClient | None = None) -> MCPServer:
         budget_usd: float,
         fixtures: list[str] | None = None,
         category: str | None = None,
+        judge_provider: str | None = None,
         judge_model: str | None = None,
         runs: int = 1,
         thinking: bool | None = None,
@@ -250,7 +254,7 @@ def build_server(client: AtomicsApiClient | None = None) -> MCPServer:
         comma-separated category or group alias; optional `fixtures` subsets
         fixture IDs across the requested suites. `runs` is
         1–3. `host` is the inference endpoint (same meaning as `submit_eval`).
-        `judge_host` is the judge endpoint when it differs from `host`.
+        `judge_provider` / `judge_model` / `judge_host` configure the judge.
         `temperature` (0–2) pins every model under test; judges stay at 0.
         Poll `get_job` until `status` is `completed`.
         """
@@ -261,6 +265,7 @@ def build_server(client: AtomicsApiClient | None = None) -> MCPServer:
             budget_usd=budget_usd,
             fixtures=fixtures,
             category=category,
+            judge_provider=judge_provider,
             judge_model=judge_model,
             runs=runs,
             thinking=thinking,
@@ -277,6 +282,7 @@ def build_server(client: AtomicsApiClient | None = None) -> MCPServer:
         provider: str,
         budget_usd: float,
         model: str | None = None,
+        judge_provider: str | None = None,
         judge_model: str | None = None,
         judge_host: str | None = None,
         host: str | None = None,
@@ -295,8 +301,8 @@ def build_server(client: AtomicsApiClient | None = None) -> MCPServer:
         probe; qa runs the fixture file or profile and a FAIL marks the
         step not-ok. archreview stays on the CLI. `thinking` / `effort`
         forward onto every step (battery default is `--no-thinking` when
-        `thinking` is unset). `host` is the inference endpoint; `judge_host`
-        is the judge endpoint when it differs. `runs` repeats the adversarial,
+        `thinking` is unset). `host` is the inference endpoint; `judge_provider` /
+        `judge_model` / `judge_host` configure the judge. `runs` repeats the adversarial,
         redblue, refusal, codereview, and toolcall steps; unset keeps each step's default
         (agent-gate's toolcall step runs 3). `temperature` (0–2) pins every
         step that samples the model except a qa profile, which sets its own.
@@ -307,6 +313,7 @@ def build_server(client: AtomicsApiClient | None = None) -> MCPServer:
             provider=provider,
             budget_usd=budget_usd,
             model=model,
+            judge_provider=judge_provider,
             judge_model=judge_model,
             judge_host=judge_host,
             host=host,

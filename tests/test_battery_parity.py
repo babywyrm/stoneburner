@@ -47,11 +47,12 @@ COMPARED = (
     "reasoning_mode",
     "channel",
     "model",
+    "judge_provider",
     "judge_model",
 )
 OPTIONS = [
     {},
-    {"runs": 2, "temperature": 0.0, "thinking": True, "effort": "low"},
+    {"runs": 2, "temperature": 0.0, "thinking": True, "effort": "low", "judge_provider": "vllm"},
 ]
 STEPS = [
     (battery, step)
@@ -85,6 +86,8 @@ def _recorder(target: str, sink: dict[str, Any]) -> Any:
                 value = bound.get(key, defaults.get(key))
                 if key == "fixtures" and value is not None:
                     value = sorted(f.id for f in value)
+                elif key == "judge_provider":
+                    value = None if value is None else value.name
                 sink[key] = value
         raise _CapturedError
 
@@ -98,6 +101,7 @@ def _cli_call(battery_id: str, step: Any, options: dict[str, Any]) -> dict[str, 
         model="m",
         provider="ollama",
         thinking_flag="--thinking" if options.get("thinking") else "--no-thinking",
+        judge_provider=options.get("judge_provider"),
         judge_model="judge",
         effort=options.get("effort"),
         temperature=options.get("temperature"),

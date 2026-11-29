@@ -13,7 +13,11 @@ from typing import Any
 
 from fastapi import HTTPException
 
-from atomics.api._runners import _judge_calibration_async, _provider_for
+from atomics.api._runners import (
+    _judge_calibration_async,
+    _provider_for,
+    resolve_judge_host_input,
+)
 from atomics.api.job_progress import SweepJobReporter, sweep_job_total
 from atomics.api.jobs import Job
 from atomics.api.models import SweepRequest
@@ -51,18 +55,24 @@ async def run_sweep_from_request(
         created.append(wrapped)
         return wrapped
 
-    judge_host = payload.judge_host
-    if judge_host is None and payload.provider == "ollama":
-        judge_host = payload.host
+    judge_host = resolve_judge_host_input(
+        payload.provider, payload.host, payload.judge_provider, payload.judge_host
+    )
 
     try:
-        judge_provider = meter.wrap(_provider_for("ollama", payload.judge_model, judge_host))
+        judge_provider = meter.wrap(
+            _provider_for(payload.judge_provider, payload.judge_model, judge_host)
+        )
         rubrics = list(
             dict.fromkeys(suite_rubric("accuracy" if s == "eval" else s) for s in payload.suites)
         )
         judge_cals = {
             r: await _judge_calibration_async(
-                payload.judge_model, judge_provider, db_path=db_path, rubric=r
+                payload.judge_model,
+                judge_provider,
+                judge_provider_name=payload.judge_provider,
+                db_path=db_path,
+                rubric=r,
             )
             for r in rubrics
         }
@@ -70,7 +80,10 @@ async def run_sweep_from_request(
             judge_cals[rubrics[0]]
             if len(rubrics) == 1
             else await _judge_calibration_async(
-                payload.judge_model, judge_provider, db_path=db_path
+                payload.judge_model,
+                judge_provider,
+                judge_provider_name=payload.judge_provider,
+                db_path=db_path,
             )
         )
         inner = make_suite_runner(
@@ -113,6 +126,7 @@ async def run_sweep_from_request(
     jobs = [asdict(row) for row in results]
     out: dict[str, Any] = {
         "provider": payload.provider,
+        "judge_provider": payload.judge_provider,
         "models": list(payload.models),
         "suites": list(payload.suites),
         "runs": payload.runs,
