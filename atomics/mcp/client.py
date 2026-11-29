@@ -247,6 +247,7 @@ class AtomicsApiClient:
         budget_usd: float,
         fixtures: list[str] | None = None,
         category: str | None = None,
+        channel: str | None = None,
         judge_provider: str | None = None,
         judge_model: str | None = None,
         runs: int = 1,
@@ -268,6 +269,8 @@ class AtomicsApiClient:
             payload["fixtures"] = fixtures
         if category is not None:
             payload["category"] = category
+        if channel is not None:
+            payload["channel"] = channel
         if temperature is not None:
             payload["temperature"] = temperature
         if judge_provider is not None:

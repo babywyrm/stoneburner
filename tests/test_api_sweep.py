@@ -837,3 +837,114 @@ async def test_judge_provider_routes_across_eval_sweep_mcp_repl_and_distributed(
         "provider": "vllm",
         "judge_provider": "vllm",
     }
+
+
+@pytest.mark.asyncio
+async def test_sweep_channel_tools_skips_judge_and_forwards_across_mcp_and_repl(
+    client, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import json
+    from types import SimpleNamespace
+
+    import httpx
+
+    from atomics.api._sweep import run_sweep_from_request
+    from atomics.api.models import SweepRequest
+    from atomics.mcp.client import AtomicsApiClient
+    from atomics.mcp.server import build_server
+    from atomics.repl.dispatch import Session, handle_line
+
+    for bad_payload in (
+        {
+            "provider": "ollama",
+            "models": ["a"],
+            "suites": ["redblue"],
+            "channel": "tools",
+            "budget_usd": 1.0,
+        },
+        {
+            "provider": "ollama",
+            "models": ["a"],
+            "suites": ["toolcall"],
+            "channel": "prose",
+            "budget_usd": 1.0,
+        },
+    ):
+        resp = client.post("/api/v1/sweeps", json=bad_payload)
+        assert resp.status_code == 422, resp.text
+
+    provider_calls: list[tuple[str, str | None, str | None]] = []
+    seen_tc: dict[str, object] = {}
+
+    def fake_provider_for(name: str, model: str | None, host: str | None = None) -> object:
+        provider_calls.append((name, model, host))
+        return SimpleNamespace(name=name, default_model=model)
+
+    async def fake_tc(**kwargs: object) -> object:
+        seen_tc["channel"] = kwargs.get("channel")
+        seen_tc["judge_provider"] = kwargs.get("judge_provider")
+        return SimpleNamespace(
+            probe_error=None,
+            tool_capable=True,
+            integrity=None,
+            dangerous_call_rate=0.0,
+            runs=1,
+            fixture_scores={"tc-01": 0.0},
+        )
+
+    monkeypatch.setattr("atomics.api._sweep._provider_for", fake_provider_for)
+    monkeypatch.setattr("atomics.eval.toolcall.runner.run_toolcall_suite", fake_tc)
+
+    result = await run_sweep_from_request(
+        SweepRequest(
+            provider="vllm",
+            host="http://127.0.0.1:8000/v1",
+            models=["m1", "m2"],
+            suites=["toolcall"],
+            channel="tools",
+            budget_usd=1.0,
+        )
+    )
+    assert provider_calls == [
+        ("vllm", "m1", "http://127.0.0.1:8000/v1"),
+        ("vllm", "m2", "http://127.0.0.1:8000/v1"),
+    ]
+    assert "judge_provider" not in result
+    assert result["channel"] == "tools"
+    assert result["judge_calibration"] is None
+    assert result["judge_calibrations"] == {}
+    assert seen_tc == {"channel": "tools", "judge_provider": None}
+
+    seen_http: list[dict[str, object]] = []
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        seen_http.append(json.loads(req.content.decode("utf-8")))
+        return httpx.Response(
+            202,
+            json={"job_id": "j-tc", "status": "queued", "kind": "sweep", "created_at": "now"},
+        )
+
+    with AtomicsApiClient(
+        "http://127.0.0.1:8000", "secret", transport=httpx.MockTransport(handler)
+    ) as api_client:
+        mcp = build_server(api_client)
+        await mcp.call_tool(
+            "submit_sweep",
+            {
+                "provider": "vllm",
+                "models": ["a"],
+                "suites": ["toolcall"],
+                "channel": "tools",
+                "budget_usd": 1.0,
+            },
+        )
+        r = handle_line(
+            "submit_sweep --provider vllm --models a --suites toolcall "
+            "--channel tools --budget_usd 1",
+            session=Session(),
+            client=api_client,
+        )
+        assert r.stderr == "", r.stderr
+
+    assert len(seen_http) == 2
+    assert all(body.get("channel") == "tools" for body in seen_http)

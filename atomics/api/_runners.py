@@ -420,7 +420,8 @@ async def run_eval_from_request(
     judge_cal: dict[str, object] | None = None
     try:
         provider, judge_provider = _guarded_providers(payload, meter=meter)
-        assert judge_provider is not None
+        if judge_provider is None:
+            raise RuntimeError("judge_provider required for judged suite")
         fixtures = fixtures_for_request(payload)
         reporter = None
         if job is not None:
@@ -546,7 +547,8 @@ async def run_eval_suite(
             )
             fixtures_run = len(summary.fixtures)
         else:
-            assert judge_provider is not None
+            if judge_provider is None:
+                raise RuntimeError("judge_provider required for judged suite")
             if suite == "rag":
                 summary = await run_rag(
                     provider,

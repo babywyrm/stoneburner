@@ -16,7 +16,7 @@ from atomics.api._runners import (
     run_eval_suite,
     validate_eval_suite,
 )
-from atomics.api._sweep import run_sweep_from_request
+from atomics.api._sweep import run_sweep_from_request, sweep_uses_judge
 from atomics.api.config import DisallowedHostError
 from atomics.api.dependencies import require_auth
 from atomics.api.job_progress import (
@@ -269,7 +269,7 @@ async def start_sweep(
         request,
         payload.provider,
         payload.host,
-        include_judge=any(s != "codegen" for s in payload.suites),
+        include_judge=sweep_uses_judge(payload),
         judge_provider=payload.judge_provider,
         judge_host=payload.judge_host,
     )

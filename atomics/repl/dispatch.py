@@ -147,6 +147,7 @@ _VERBS: dict[str, tuple[str, frozenset[str], str | None]] = {
                 "suites",
                 "fixtures",
                 "category",
+                "channel",
                 "budget_usd",
                 "judge_provider",
                 "judge_model",

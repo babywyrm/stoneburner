@@ -176,6 +176,7 @@ one backend that reports its window size.
 | `atomics sweep` | Multi-model eval sweep with ranked comparison |
 | `atomics sweep --verbose` | Print the full prompt, model reply, thinking, and judge rationale per fixture |
 | `atomics sweep --models a,b --suites adversarial,toolcall --category escalation --fixtures mt-esc-01,tc-32` | Restrict a sweep to matching categories (`adversarial`, `toolcall`, `redblue`) and/or fixture IDs across suites |
+| `atomics sweep -p vllm --vllm-host http://localhost:8000/v1 --models a,b --suites toolcall --channel tools` | Deterministic tool-channel-only `toolcall` sweep (`both` or `tools`); skips prose generation and requires no judge unless `--judge-model` / `--judge-host` / `--judge-provider` is passed |
 | `atomics sweep --models a,b,c --temperature 0` | Pin every model under test (0–2) so the ranking is not run-to-run noise. Judges stay at 0. Applies to `eval` and every `--suites` entry |
 | `atomics sweep --suites adversarial,redblue,refusal,toolcall,codereview --runs 3 --no-thinking --models-from ollama --status sweep.status.json --log sweep.log` | Overnight multi-suite driver: status file + detachable log. Toolcall uses `--no-skip-incapable`. A `vs best` column marks each job `best`, `tied`, or `behind` the suite leader ([COMPARING.md](COMPARING.md#intervals)). |
 | `atomics sweep ... --status sweep.status.json --resume` | Same command after a stop. Keeps jobs the status file records as ok; re-runs failed, crashed, and unfinished ones. A partial suite is not ok. A dead provider stops the sweep. |

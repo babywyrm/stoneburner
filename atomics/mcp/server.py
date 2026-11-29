@@ -235,6 +235,7 @@ def build_server(client: AtomicsApiClient | None = None) -> MCPServer:
         budget_usd: float,
         fixtures: list[str] | None = None,
         category: str | None = None,
+        channel: str | None = None,
         judge_provider: str | None = None,
         judge_model: str | None = None,
         runs: int = 1,
@@ -252,8 +253,9 @@ def build_server(client: AtomicsApiClient | None = None) -> MCPServer:
         from `eval`, `adversarial`, `redblue`, `refusal`, `toolcall`, `codereview`.
         Optional `category` filters `adversarial`, `toolcall`, or `redblue` by
         comma-separated category or group alias; optional `fixtures` subsets
-        fixture IDs across the requested suites. `runs` is
-        1–3. `host` is the inference endpoint (same meaning as `submit_eval`).
+        fixture IDs across the requested suites; optional `channel` (`both` or
+        `tools`) selects the `toolcall` channel mode when `toolcall` is in `suites`.
+        `runs` is 1–3. `host` is the inference endpoint (same meaning as `submit_eval`).
         `judge_provider` / `judge_model` / `judge_host` configure the judge.
         `temperature` (0–2) pins every model under test; judges stay at 0.
         Poll `get_job` until `status` is `completed`.
@@ -265,6 +267,7 @@ def build_server(client: AtomicsApiClient | None = None) -> MCPServer:
             budget_usd=budget_usd,
             fixtures=fixtures,
             category=category,
+            channel=channel,
             judge_provider=judge_provider,
             judge_model=judge_model,
             runs=runs,

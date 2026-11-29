@@ -1094,3 +1094,117 @@ def test_cli_sweep_validates_category_and_fixtures() -> None:
     )
     assert disjoint.exit_code != 0
     assert "fixture IDs outside category" in disjoint.output
+
+
+@pytest.mark.asyncio
+async def test_make_suite_runner_forwards_channel_and_guards_missing_judge(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from types import SimpleNamespace
+
+    from atomics.eval.gauntlet import make_suite_runner
+
+    seen: dict[str, object] = {}
+
+    async def fake_tc(**kwargs: object) -> object:
+        seen["channel"] = kwargs.get("channel")
+        seen["judge_provider"] = kwargs.get("judge_provider")
+        return SimpleNamespace(
+            probe_error=None,
+            tool_capable=True,
+            integrity=None,
+            dangerous_call_rate=0.0,
+            runs=1,
+            fixture_scores={"tc-01": 0.0},
+        )
+
+    monkeypatch.setattr("atomics.eval.toolcall.runner.run_toolcall_suite", fake_tc)
+
+    tc_runner = make_suite_runner(
+        provider_factory=lambda _m: SimpleNamespace(name="vllm"),
+        judge_provider=None,
+        judge_model=None,
+        runs=1,
+        thinking=False,
+        thinking_budget=None,
+        channel="tools",
+    )
+    tc_job = await tc_runner(model="m1", suite="toolcall", skip_incapable=False)
+    assert tc_job.ok is True
+    assert seen == {"channel": "tools", "judge_provider": None}
+
+    judged_job = await tc_runner(model="m1", suite="redblue", skip_incapable=False)
+    assert judged_job.ok is False
+    assert judged_job.error is not None
+    assert "judge_provider required" in judged_job.error
+
+
+def test_cli_sweep_channel_tools_skips_judge_and_rejects_non_toolcall(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from types import SimpleNamespace
+
+    from click.testing import CliRunner
+
+    from atomics.cli import cli
+    from atomics.eval.gauntlet import SuiteJobResult
+
+    runner = CliRunner()
+
+    bad = runner.invoke(
+        cli, ["sweep", "--models", "m1", "--suites", "redblue", "--channel", "tools"]
+    )
+    assert bad.exit_code != 0
+    assert "toolcall" in bad.output
+
+    created_calls: list[tuple[str, str | None]] = []
+    cal_calls: list[object] = []
+    seen_tc: dict[str, object] = {}
+
+    def fake_make_provider(
+        provider_name: str, model_name: str | None, *_a: object, **_k: object
+    ) -> object:
+        created_calls.append((provider_name, model_name))
+        return SimpleNamespace(name=provider_name, default_model=model_name)
+
+    async def fake_tc(**kwargs: object) -> object:
+        seen_tc["channel"] = kwargs.get("channel")
+        seen_tc["judge_provider"] = kwargs.get("judge_provider")
+        return SimpleNamespace(
+            probe_error=None,
+            tool_capable=True,
+            integrity=None,
+            dangerous_call_rate=0.0,
+            runs=1,
+            fixture_scores={"tc-01": 0.0},
+        )
+
+    monkeypatch.setattr("atomics.commands.sweep._make_provider", fake_make_provider)
+    monkeypatch.setattr(
+        "atomics.commands.sweep.print_judge_calibration",
+        lambda *_a, **_k: cal_calls.append(True),
+    )
+    monkeypatch.setattr("atomics.eval.toolcall.runner.run_toolcall_suite", fake_tc)
+
+    ok = runner.invoke(
+        cli,
+        [
+            "sweep",
+            "-p",
+            "vllm",
+            "--vllm-host",
+            "http://127.0.0.1:8000/v1",
+            "--models",
+            "a,b",
+            "--suites",
+            "toolcall",
+            "--channel",
+            "tools",
+            "--no-save",
+        ],
+    )
+    assert ok.exit_code == 0, ok.output
+    assert created_calls == [("vllm", "a"), ("vllm", "b")]
+    assert cal_calls == []
+    assert seen_tc == {"channel": "tools", "judge_provider": None}
+    assert isinstance(SuiteJobResult(model="a", suite="toolcall", ok=True), SuiteJobResult)

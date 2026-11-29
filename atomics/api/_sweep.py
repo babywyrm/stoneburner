@@ -27,6 +27,21 @@ from atomics.eval.gauntlet import SuiteJobResult, make_suite_runner, run_gauntle
 from atomics.providers.base import BaseProvider, aclose_providers
 
 
+def sweep_uses_judge(payload: SweepRequest) -> bool:
+    """Return True when a `SweepRequest` constructs and invokes a judge."""
+    if any(s not in {"codegen", "toolcall"} for s in payload.suites):
+        return True
+    if "toolcall" in payload.suites:
+        if (payload.channel or "both").strip().lower() != "tools":
+            return True
+        return bool(
+            "judge_provider" in payload.model_fields_set
+            or payload.judge_model
+            or payload.judge_host
+        )
+    return False
+
+
 async def run_sweep_from_request(
     payload: SweepRequest,
     job: Job | None = None,
@@ -49,6 +64,7 @@ async def run_sweep_from_request(
 
     created: list[BaseProvider] = []
     judge_provider: BaseProvider | None = None
+    uses_judge = sweep_uses_judge(payload)
 
     def provider_factory(model_name: str) -> BaseProvider:
         wrapped = meter.wrap(_provider_for(payload.provider, model_name, payload.host))
@@ -60,32 +76,51 @@ async def run_sweep_from_request(
     )
 
     try:
-        judge_provider = meter.wrap(
-            _provider_for(payload.judge_provider, payload.judge_model, judge_host)
-        )
-        rubrics = list(
-            dict.fromkeys(suite_rubric("accuracy" if s == "eval" else s) for s in payload.suites)
-        )
-        judge_cals = {
-            r: await _judge_calibration_async(
-                payload.judge_model,
-                judge_provider,
-                judge_provider_name=payload.judge_provider,
-                db_path=db_path,
-                rubric=r,
+        if uses_judge:
+            judge_provider = meter.wrap(
+                _provider_for(payload.judge_provider, payload.judge_model, judge_host)
             )
-            for r in rubrics
-        }
-        judge_cal = (
-            judge_cals[rubrics[0]]
-            if len(rubrics) == 1
-            else await _judge_calibration_async(
-                payload.judge_model,
-                judge_provider,
-                judge_provider_name=payload.judge_provider,
-                db_path=db_path,
+            explicit_judge = bool(
+                "judge_provider" in payload.model_fields_set
+                or payload.judge_model
+                or payload.judge_host
             )
-        )
+            judged_suites = [
+                s
+                for s in payload.suites
+                if s != "codegen"
+                and not (
+                    s == "toolcall"
+                    and (payload.channel or "both") == "tools"
+                    and not explicit_judge
+                )
+            ]
+            rubrics = list(
+                dict.fromkeys(suite_rubric("accuracy" if s == "eval" else s) for s in judged_suites)
+            )
+            judge_cals: dict[str, dict[str, object] | None] = {
+                r: await _judge_calibration_async(
+                    payload.judge_model,
+                    judge_provider,
+                    judge_provider_name=payload.judge_provider,
+                    db_path=db_path,
+                    rubric=r,
+                )
+                for r in rubrics
+            }
+            judge_cal = (
+                judge_cals[rubrics[0]]
+                if len(rubrics) == 1
+                else await _judge_calibration_async(
+                    payload.judge_model,
+                    judge_provider,
+                    judge_provider_name=payload.judge_provider,
+                    db_path=db_path,
+                )
+            )
+        else:
+            judge_cals = {}
+            judge_cal = None
         inner = make_suite_runner(
             provider_factory=provider_factory,
             judge_provider=judge_provider,
@@ -95,6 +130,7 @@ async def run_sweep_from_request(
             thinking_budget=None,
             fixture_ids=payload.fixtures,
             category=payload.category,
+            channel=payload.channel,
             effort=payload.effort,
             reasoning_mode=payload.reasoning_mode,
             temperature=payload.temperature,
@@ -126,7 +162,7 @@ async def run_sweep_from_request(
     jobs = [asdict(row) for row in results]
     out: dict[str, Any] = {
         "provider": payload.provider,
-        "judge_provider": payload.judge_provider,
+        **({"judge_provider": payload.judge_provider} if uses_judge else {}),
         "models": list(payload.models),
         "suites": list(payload.suites),
         "runs": payload.runs,
@@ -140,6 +176,8 @@ async def run_sweep_from_request(
     }
     if payload.category is not None:
         out["category"] = payload.category
+    if payload.channel is not None:
+        out["channel"] = payload.channel
     if payload.fixtures is not None:
         out["fixtures"] = list(payload.fixtures)
     return out

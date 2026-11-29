@@ -333,7 +333,10 @@ from `eval`, `adversarial`, `redblue`, `refusal`, `toolcall`, `codereview`
 (note `eval`, not `accuracy`). Optional `host`, `judge_provider`,
 `judge_host`, `category`
 (comma-separated categories or group aliases when every requested suite is in
-`adversarial`, `toolcall`, `redblue`), and `fixtures` (fixture ID subset; every
+`adversarial`, `toolcall`, `redblue`), `channel` (`both` or `tools` when
+`toolcall` is in `suites`; `suites: ["toolcall"]` with `channel: "tools"` skips
+judge construction and judge host checks unless a judge field is explicitly set),
+and `fixtures` (fixture ID subset; every
 requested suite must match at least one ID) have the same meaning
 as `POST /evals`.
 While it runs, `progress.total` is models × suites,

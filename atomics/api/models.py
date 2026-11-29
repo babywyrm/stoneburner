@@ -17,6 +17,7 @@ from atomics.eval.gauntlet import (
     category_catalog_for_suite as category_catalog_for_suite,
 )
 from atomics.eval.gauntlet import (
+    validate_sweep_channel,
     validate_sweep_subset,
 )
 
@@ -262,6 +263,7 @@ class SweepRequest(BaseModel):
     suites: list[str] = Field(min_length=1)
     fixtures: list[str] | None = Field(default=None, max_length=MAX_FIXTURES)
     category: str | None = Field(default=None, max_length=MAX_CATEGORY_LENGTH)
+    channel: str | None = None
     judge_provider: str = "ollama"
     judge_model: str | None = None
     runs: int = Field(default=1, ge=1, le=MAX_SWEEP_RUNS)
@@ -313,6 +315,7 @@ class SweepRequest(BaseModel):
         self.category, self.fixtures = validate_sweep_subset(
             self.suites, category=self.category, fixture_ids=self.fixtures
         )
+        self.channel = validate_sweep_channel(self.suites, self.channel)
         return self
 
 

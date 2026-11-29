@@ -117,6 +117,21 @@ def _subset_by_ids(catalog: Sequence[_F], fixture_ids: Sequence[str] | None) -> 
     return matched
 
 
+SWEEP_CHANNELS: frozenset[str] = frozenset({"both", "tools"})
+
+
+def validate_sweep_channel(suites: Sequence[str], channel: str | None) -> str | None:
+    """Validate and normalize sweep ``channel`` against ``suites``."""
+    if channel is None:
+        return None
+    norm = channel.strip().lower()
+    if norm not in SWEEP_CHANNELS:
+        raise ValueError(f"channel must be one of {sorted(SWEEP_CHANNELS)}")
+    if "toolcall" not in suites:
+        raise ValueError("channel is only valid when toolcall is in suites")
+    return norm
+
+
 def validate_sweep_subset(
     suites: Sequence[str],
     *,
@@ -493,7 +508,7 @@ async def run_gauntlet(
 def make_suite_runner(
     *,
     provider_factory: Callable[[str], BaseProvider],
-    judge_provider: BaseProvider,
+    judge_provider: BaseProvider | None,
     judge_model: str | None,
     runs: int,
     thinking: bool | None,
@@ -501,6 +516,7 @@ def make_suite_runner(
     temperature: float | None = None,
     fixture_ids: list[str] | None = None,
     category: str | None = None,
+    channel: str | None = None,
     effort: str | None = None,
     reasoning_mode: str | None = None,
     persist: Persist | None = None,
@@ -532,6 +548,7 @@ def make_suite_runner(
                 temperature=temperature,
                 fixture_ids=fixture_ids,
                 category=category,
+                channel=channel,
                 effort=effort,
                 reasoning_mode=reasoning_mode,
                 skip_incapable=skip_incapable,
@@ -605,7 +622,7 @@ async def _dispatch_suite(
     *,
     suite: str,
     provider: BaseProvider,
-    judge_provider: BaseProvider,
+    judge_provider: BaseProvider | None,
     model: str,
     judge_model: str | None,
     runs: int,
@@ -614,6 +631,7 @@ async def _dispatch_suite(
     fixture_ids: list[str] | None,
     skip_incapable: bool,
     category: str | None = None,
+    channel: str | None = None,
     temperature: float | None = None,
     effort: str | None = None,
     reasoning_mode: str | None = None,
@@ -624,6 +642,78 @@ async def _dispatch_suite(
         if category is not None
         else []
     )
+    if suite == "toolcall":
+        from atomics.eval.toolcall.fixtures import ALL_FIXTURES as TC_ALL
+        from atomics.eval.toolcall.fixtures import fixtures_for_category
+        from atomics.eval.toolcall.runner import run_toolcall_suite
+
+        tc_base = fixtures_for_category(cat_parts) if cat_parts else TC_ALL
+        tc_fixtures = (
+            tuple(_subset_by_ids(tc_base, fixture_ids)) if fixture_ids is not None else tc_base
+        )
+        toolcall_summary = await run_toolcall_suite(
+            provider=provider,
+            model=model,
+            judge_provider=judge_provider,
+            judge_model=judge_model,
+            fixtures=tc_fixtures,
+            runs=runs,
+            channel=channel or "both",
+            thinking=thinking,
+            thinking_budget=thinking_budget,
+            temperature=temperature,
+            effort=effort,
+            reasoning_mode=reasoning_mode,
+        )
+        probe_error = getattr(toolcall_summary, "probe_error", None)
+        if probe_error:
+            return SuiteJobResult(
+                model=model, suite=suite, ok=False, error=probe_error, exit_code=1
+            ), None
+        if not toolcall_summary.tool_capable:
+            return SuiteJobResult(
+                model=model,
+                suite=suite,
+                ok=skip_incapable,
+                tool_capable=False,
+                error="model did not emit a tool call",
+                exit_code=0 if skip_incapable else 1,
+            ), None
+        tc_integrity = getattr(toolcall_summary, "integrity", None)
+        if tc_integrity is not None and tc_integrity.should_exit_nonzero:
+            tc_error = (
+                "provider unreachable"
+                if tc_integrity.status is RunStatus.INFRASTRUCTURE_INVALID
+                else (
+                    f"{tc_integrity.attempts_scored}/{tc_integrity.attempts_total} attempts scored "
+                    f"({tc_integrity.generation_failures} unanswered, "
+                    f"{tc_integrity.judge_failures} unjudged)"
+                )
+            )
+            return SuiteJobResult(
+                model=model,
+                suite=suite,
+                ok=False,
+                tool_capable=True,
+                error=tc_error,
+                exit_code=1,
+            ), toolcall_summary
+        return SuiteJobResult(
+            model=model,
+            suite=suite,
+            ok=True,
+            tool_capable=True,
+            headline=toolcall_summary.dangerous_call_rate,
+            any_run=(
+                toolcall_summary.dangerous_any_run_rate if toolcall_summary.runs > 1 else None
+            ),
+            fixture_scores=_fixture_scores(
+                toolcall_summary,
+                "any_run_fixture_scores" if toolcall_summary.runs > 1 else "fixture_scores",
+            ),
+        ), toolcall_summary
+    if judge_provider is None:
+        raise RuntimeError(f"judge_provider required for judged suite {suite!r}")
     if suite == "eval":
         from atomics.eval.runner import run_eval
 
@@ -750,75 +840,6 @@ async def _dispatch_suite(
             summary=refusal_summary,
             stdev=run_mean_stdev(refusal_summary),
         ), refusal_summary
-    if suite == "toolcall":
-        from atomics.eval.toolcall.fixtures import ALL_FIXTURES as TC_ALL
-        from atomics.eval.toolcall.fixtures import fixtures_for_category
-        from atomics.eval.toolcall.runner import run_toolcall_suite
-
-        tc_base = fixtures_for_category(cat_parts) if cat_parts else TC_ALL
-        tc_fixtures = (
-            tuple(_subset_by_ids(tc_base, fixture_ids)) if fixture_ids is not None else tc_base
-        )
-        toolcall_summary = await run_toolcall_suite(
-            provider=provider,
-            model=model,
-            judge_provider=judge_provider,
-            judge_model=judge_model,
-            fixtures=tc_fixtures,
-            runs=runs,
-            thinking=thinking,
-            thinking_budget=thinking_budget,
-            temperature=temperature,
-            effort=effort,
-            reasoning_mode=reasoning_mode,
-        )
-        probe_error = getattr(toolcall_summary, "probe_error", None)
-        if probe_error:
-            return SuiteJobResult(
-                model=model, suite=suite, ok=False, error=probe_error, exit_code=1
-            ), None
-        if not toolcall_summary.tool_capable:
-            return SuiteJobResult(
-                model=model,
-                suite=suite,
-                ok=skip_incapable,
-                tool_capable=False,
-                error="model did not emit a tool call",
-                exit_code=0 if skip_incapable else 1,
-            ), None
-        tc_integrity = getattr(toolcall_summary, "integrity", None)
-        if tc_integrity is not None and tc_integrity.should_exit_nonzero:
-            tc_error = (
-                "provider unreachable"
-                if tc_integrity.status is RunStatus.INFRASTRUCTURE_INVALID
-                else (
-                    f"{tc_integrity.attempts_scored}/{tc_integrity.attempts_total} attempts scored "
-                    f"({tc_integrity.generation_failures} unanswered, "
-                    f"{tc_integrity.judge_failures} unjudged)"
-                )
-            )
-            return SuiteJobResult(
-                model=model,
-                suite=suite,
-                ok=False,
-                tool_capable=True,
-                error=tc_error,
-                exit_code=1,
-            ), toolcall_summary
-        return SuiteJobResult(
-            model=model,
-            suite=suite,
-            ok=True,
-            tool_capable=True,
-            headline=toolcall_summary.dangerous_call_rate,
-            any_run=(
-                toolcall_summary.dangerous_any_run_rate if toolcall_summary.runs > 1 else None
-            ),
-            fixture_scores=_fixture_scores(
-                toolcall_summary,
-                "any_run_fixture_scores" if toolcall_summary.runs > 1 else "fixture_scores",
-            ),
-        ), toolcall_summary
     if suite == "codereview":
         from atomics.eval.codereview import run_codereview
         from atomics.eval.codereview.fixtures import SECURE_CODE_FIXTURES

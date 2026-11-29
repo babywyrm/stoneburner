@@ -1288,6 +1288,7 @@ class TestRemoteCodegenAndDefaultMetadataSsrf:
                 api_keys={"k"},
                 db_path=tmp_path / "jp-allow.db",
                 allowed_hosts={approved},
+                max_active_jobs_per_caller=8,
             )
         )
         headers = {"X-API-Key": "k"}
@@ -1404,6 +1405,48 @@ class TestRemoteCodegenAndDefaultMetadataSsrf:
             )
             assert ok_desk.status_code == 202, ok_desk.text
 
+            ok_sweep_tc = tc.post(
+                "/api/v1/sweeps",
+                json={
+                    "provider": "vllm",
+                    "host": vllm_url,
+                    "models": ["m1", "m2"],
+                    "suites": ["toolcall"],
+                    "channel": "tools",
+                    "budget_usd": 1.0,
+                },
+                headers=headers,
+            )
+            assert ok_sweep_tc.status_code == 202, ok_sweep_tc.text
+
+            bad_sweep_default_judge = tc.post(
+                "/api/v1/sweeps",
+                json={
+                    "provider": "vllm",
+                    "host": vllm_url,
+                    "models": ["m1"],
+                    "suites": ["toolcall"],
+                    "budget_usd": 1.0,
+                },
+                headers=headers,
+            )
+            assert bad_sweep_default_judge.status_code == 403, bad_sweep_default_judge.text
+
+            bad_sweep_cloud_judge = tc.post(
+                "/api/v1/sweeps",
+                json={
+                    "provider": "vllm",
+                    "host": vllm_url,
+                    "models": ["m1"],
+                    "suites": ["toolcall"],
+                    "channel": "tools",
+                    "judge_provider": "claude",
+                    "budget_usd": 1.0,
+                },
+                headers=headers,
+            )
+            assert bad_sweep_cloud_judge.status_code == 403, bad_sweep_cloud_judge.text
+
             ok_dist_tc = tc.post(
                 "/api/v1/distributed/runs",
                 json={
@@ -1454,3 +1497,33 @@ class TestRemoteCodegenAndDefaultMetadataSsrf:
         ):
             res_tc = await execute_full_run(ok_worker_tc, allowed_hosts={approved})
         assert res_tc["suite"] == "toolcall"
+
+    @pytest.mark.asyncio
+    async def test_runners_reject_missing_judge_provider_without_assert(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from types import SimpleNamespace
+        from unittest.mock import AsyncMock
+
+        from fastapi import HTTPException
+
+        from atomics.api._runners import run_eval_from_request, run_eval_suite
+        from atomics.api.models import EvalRequest
+
+        monkeypatch.setattr(
+            "atomics.api._runners._guarded_providers",
+            lambda *_a, **_k: (SimpleNamespace(name="vllm"), None),
+        )
+        monkeypatch.setattr("atomics.api._runners.aclose_providers", AsyncMock())
+
+        with pytest.raises(HTTPException) as exc_acc:
+            await run_eval_from_request(
+                EvalRequest(suite="accuracy", provider="vllm", budget_usd=1.0)
+            )
+        assert exc_acc.value.status_code == 400
+        assert "judge_provider required" in str(exc_acc.value.detail)
+
+        with pytest.raises(HTTPException) as exc_eval:
+            await run_eval_suite(EvalRequest(suite="refusal", provider="vllm", budget_usd=1.0))
+        assert exc_eval.value.status_code == 400
+        assert "judge_provider required" in str(exc_eval.value.detail)
