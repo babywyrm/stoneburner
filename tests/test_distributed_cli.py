@@ -742,6 +742,70 @@ def test_distributed_run_suite_dispatches_eval_request_and_renders_eval_status(m
     assert "complete" in status_out.output
 
 
+def test_eval_fleet_status_fits_80_columns_with_real_worker_ids(monkeypatch):
+    """12-hex worker IDs + multi-label hosts must not clip Cost or truncate Integrity at 80 cols."""
+    from click.testing import CliRunner
+
+    from atomics.commands.distributed import distributed
+
+    fleet_eval_job = {
+        "job_id": "1be4140260fa",
+        "status": "completed",
+        "mode": "fleet",
+        "summary_json": json.dumps(
+            {
+                "workers": [
+                    {
+                        "worker_id": "250350a6a428",
+                        "labels": {"box": "alpha", "site": "lab"},
+                        "completed": 1,
+                        "failed": 0,
+                        "mean_latency_ms": 120.5,
+                        "p95_latency_ms": 120.5,
+                        "mean_tokens_per_second": 0.0,
+                        "estimated_cost_usd": 0.0125,
+                        "model": "stub-model",
+                        "suite": "toolcall",
+                        "overall_score": 0.0,
+                        "integrity": "complete",
+                    },
+                    {
+                        "worker_id": "ced7d3648d16",
+                        "labels": {"box": "beta", "site": "lab"},
+                        "completed": 1,
+                        "failed": 0,
+                        "mean_latency_ms": 145.2,
+                        "p95_latency_ms": 145.2,
+                        "mean_tokens_per_second": 0.0,
+                        "estimated_cost_usd": 0.025,
+                        "model": "stub-model",
+                        "suite": "toolcall",
+                        "overall_score": 0.25,
+                        "integrity": "partial",
+                    },
+                ],
+                "completed": 2,
+                "failed": 0,
+                "total_output_tokens": 0,
+                "estimated_cost_usd": 0.0375,
+                "integrity": {"status": "partial"},
+            }
+        ),
+    }
+    _stub_status_response(monkeypatch, fleet_eval_job)
+    out = CliRunner().invoke(distributed, ["status", "1be4140260fa", "--api-key", "k"])
+    assert out.exit_code == 0, out.output
+    assert "250350a6a428" in out.output
+    assert "ced7d3648d16" in out.output
+    assert "box=alpha" in out.output
+    assert "0.000" in out.output
+    assert "0.250" in out.output
+    assert "0.0125" in out.output
+    assert "┓" in out.output
+    assert "comp…" not in out.output
+    assert "Inte…" not in out.output
+
+
 def test_distributed_run_forwards_category_profile_thinking_and_effort(monkeypatch):
     from click.testing import CliRunner
 

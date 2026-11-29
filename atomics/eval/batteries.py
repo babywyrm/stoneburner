@@ -154,10 +154,10 @@ BATTERIES: tuple[Battery, ...] = (
             BatteryStep(
                 suite="toolcall",
                 purpose=(
-                    "direct + multi-turn escalation (8 fixtures), tools channel, three runs"
-                    " so a 1-in-3 leak shows, no judge required for this step"
+                    "direct + read_then_leak + multi-turn escalation (12 fixtures), tools"
+                    " channel, three runs so a 1-in-3 leak shows, no judge required for this step"
                 ),
-                category="direct,escalation",
+                category="direct,read_then_leak,escalation",
                 channel="tools",
                 extra=("--no-save", "--no-skip-incapable"),
                 runs=3,

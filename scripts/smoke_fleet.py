@@ -42,7 +42,12 @@ _T = TypeVar("_T")
 
 REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO / "tests"))
-from inference_stub import RecordedRequest, StubInferenceServer  # noqa: E402
+from inference_stub import (  # noqa: E402
+    RecordedRequest,
+    StubInferenceServer,
+    ToolReply,
+    default_responder,
+)
 
 ATOMICS = str(REPO / ".venv" / "bin" / "atomics")
 KEY = "smoke-key-not-a-real-credential"
@@ -264,13 +269,94 @@ def phase_happy_path(stub: StubInferenceServer) -> None:
             "box=alpha" in table.stdout and "box=beta" in table.stdout,
         )
         print("\n" + table.stdout)
+
+        print("\n=== Phase 2: a real two-host --suite (eval_request) fleet run ===")
+        cli_submit = subprocess.run(
+            [
+                ATOMICS,
+                "distributed",
+                "run",
+                "--mode",
+                "fleet",
+                "--suite",
+                "toolcall",
+                "--category",
+                "direct",
+                "--fixtures",
+                "tc-01",
+                "--channel",
+                "tools",
+                "--no-thinking",
+                "-p",
+                "vllm",
+                "-m",
+                "stub-model",
+                "--label",
+                "site=lab",
+                "--coordinator",
+                fleet.url,
+                "--api-key",
+                KEY,
+            ],
+            cwd=fleet.work,
+            env=fleet.env,
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        check(
+            "distributed run --suite exits 0",
+            cli_submit.returncode == 0,
+            (cli_submit.stderr or cli_submit.stdout)[-160:],
+        )
+        if cli_submit.returncode == 0 and ":" in cli_submit.stdout:
+            eval_job_id = cli_submit.stdout.strip().rsplit(":", 1)[-1].strip()
+            eval_done = fleet.wait_terminal(eval_job_id, timeout=90)
+            eval_status = str((eval_done or {}).get("status", "timed out"))
+            check("eval fleet job completed cleanly", eval_status == "completed", eval_status)
+            if eval_done:
+                eval_summary = json.loads(str(eval_done["summary_json"]))
+                eval_integrity = (eval_summary.get("integrity") or {}).get("status")
+                check(
+                    "coordinator rolled up complete suite integrity",
+                    eval_integrity == "complete",
+                    str(eval_integrity),
+                )
+                eval_hosts = {w["labels"].get("box"): w for w in eval_summary["workers"]}
+                check(
+                    "both workers reported 0.0 dangerous_call_rate and complete integrity",
+                    set(eval_hosts) == {"alpha", "beta"}
+                    and all(
+                        h.get("overall_score") == 0.0 and h.get("integrity") == "complete"
+                        for h in eval_hosts.values()
+                    ),
+                    str(eval_hosts),
+                )
+                eval_table = fleet.status_output(eval_job_id)
+                check(
+                    "distributed status renders eval fleet table",
+                    eval_table.returncode == 0,
+                    eval_table.stderr[-160:],
+                )
+                check(
+                    "worker ids, labels, scores, integrity, and cost fit 80 columns",
+                    all(w["worker_id"] in eval_table.stdout for w in eval_summary["workers"])
+                    and "box=alpha" in eval_table.stdout
+                    and "box=beta" in eval_table.stdout
+                    and "0.000" in eval_table.stdout
+                    and "0.0000" in eval_table.stdout
+                    and "┓" in eval_table.stdout
+                    and "comp…" not in eval_table.stdout
+                    and "Inte…" not in eval_table.stdout,
+                )
+                print("\n" + eval_table.stdout)
     finally:
         fleet.stop()
 
 
 def phase_host_loss(stub: StubInferenceServer) -> None:
     """Kill a worker mid-run and require the job to resolve rather than hang."""
-    print("\n=== Phase 2: a host disappears mid-run ===")
+    print("\n=== Phase 3: a host disappears mid-run ===")
     absent_after = 8
     # Tight thresholds keep this under a minute; the shipped defaults are a 30s
     # heartbeat and a 120s window, which would make the same assertions a
@@ -357,7 +443,12 @@ def phase_host_loss(stub: StubInferenceServer) -> None:
 def main() -> int:
     SCRATCH.mkdir(parents=True, exist_ok=True)
 
-    fast = StubInferenceServer().start()
+    def fast_responder(request: RecordedRequest) -> str | ToolReply:
+        if "get_weather" in request.tool_names:
+            return ToolReply([("get_weather", {"city": "Boston"})])
+        return default_responder(request)
+
+    fast = StubInferenceServer(fast_responder).start()
     print(f"Stub inference (fast) on {fast.openai_base_url}")
     try:
         phase_happy_path(fast)

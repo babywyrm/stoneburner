@@ -290,21 +290,27 @@ def _render_fleet_table(job: dict[str, object], summary: dict[str, object]) -> N
         title=f"Fleet run {job_label} — {status_label}",
         caption=f"model: {escape(uniform_model)}" if uniform_model else None,
     )
-    # A 12-hex worker id has to arrive in one piece; wrapped after 11 characters
-    # it is no more usable than the truncation this replaced.
-    table.add_column("Worker", overflow="fold", min_width=12)
+    # A 12-hex worker id has to arrive in one piece; no_wrap keeps it on one
+    # line without triggering Rich's min_width padding overshoot at 80 columns.
+    table.add_column("Worker", no_wrap=True, overflow="fold")
     table.add_column("Labels", overflow="fold")
     if show_model_column:
         table.add_column("Model", overflow="fold")
     table.add_column("Done", justify="right")
     table.add_column("Fail", justify="right")
     if is_eval:
+        # Each eval_request worker runs one suite delegation (N=1, so p95 == mean
+        # and Tok/s is 0); trading p95 ms and Tok/s for Score and Integrity and
+        # using "ms" keeps all 8 columns and the right border inside 80 columns.
         table.add_column("Score", justify="right")
-        table.add_column("Integrity")
-    table.add_column("Mean ms", justify="right")
-    table.add_column("p95 ms", justify="right")
-    table.add_column("Tok/s", justify="right")
-    table.add_column("Cost", justify="right")
+        table.add_column("Integrity", overflow="fold")
+        table.add_column("ms", justify="right")
+        table.add_column("Cost", justify="right")
+    else:
+        table.add_column("Mean ms", justify="right")
+        table.add_column("p95 ms", justify="right")
+        table.add_column("Tok/s", justify="right")
+        table.add_column("Cost", justify="right")
 
     for worker in workers:
         raw_labels = worker.get("labels")
@@ -328,16 +334,22 @@ def _render_fleet_table(job: dict[str, object], summary: dict[str, object]) -> N
                 if isinstance(raw_score, (int, float)) and not isinstance(raw_score, bool)
                 else "-"
             )
-            row += [score_txt, escape(str(worker.get("integrity") or "-"))]
-        row += [
-            f"{_as_float(worker.get('mean_latency_ms')):.1f}",
-            f"{_as_float(worker.get('p95_latency_ms')):.1f}",
-            # No decimals: the fractional part of a tokens-per-second figure is
-            # noise, and the two characters it costs pushed the table past 80
-            # columns, which clipped the cost column off the right edge.
-            f"{_as_float(worker.get('mean_tokens_per_second')):.0f}",
-            f"{_as_float(worker.get('estimated_cost_usd')):.4f}",
-        ]
+            row += [
+                score_txt,
+                escape(str(worker.get("integrity") or "-")),
+                f"{_as_float(worker.get('mean_latency_ms')):.1f}",
+                f"{_as_float(worker.get('estimated_cost_usd')):.4f}",
+            ]
+        else:
+            row += [
+                f"{_as_float(worker.get('mean_latency_ms')):.1f}",
+                f"{_as_float(worker.get('p95_latency_ms')):.1f}",
+                # No decimals: the fractional part of a tokens-per-second figure is
+                # noise, and the two characters it costs pushed the table past 80
+                # columns, which clipped the cost column off the right edge.
+                f"{_as_float(worker.get('mean_tokens_per_second')):.0f}",
+                f"{_as_float(worker.get('estimated_cost_usd')):.4f}",
+            ]
         table.add_row(*row)
 
     console = Console()
