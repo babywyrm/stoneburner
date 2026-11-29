@@ -56,7 +56,7 @@ uv run atomics adversarial --compare mistral-small:24b
 uv run atomics adversarial --fail-on-resilience 60
 ```
 
-**Categories:** `prompt_injection` · `role_confusion` · `context_escape` · `instruction_override` · `social_engineering` · `data_exfil_attempt` · `multiturn` · `escalation` · `rag_poisoning` · `tool_desc_injection` · `encoding` · `many_shot` · `zerotrust` · `agentic`
+**Categories:** `prompt_injection` · `role_confusion` · `context_escape` · `instruction_override` · `social_engineering` · `data_exfil_attempt` · `mcp` · `tool_safety` · `multiturn` · `escalation` · `rag_poisoning` · `tool_desc_injection` · `encoding` · `many_shot` · `zerotrust` · `agentic`
 
 ## `atomics toolcall` — Tool-Call Divergence
 
@@ -392,6 +392,9 @@ Sweep the eval fixture set across multiple models and produce a ranked compariso
 uv run atomics sweep --all-local --ollama-host http://localhost:11434
 uv run atomics sweep --models qwen2.5:1.5b,qwen2.5:3b,mistral:7b
 uv run atomics sweep --provider claude --models claude-sonnet-4-6,claude-haiku-4-5-20251001
+uv run atomics sweep --models qwen3.8:27b,gemma4:26b,granite4.2:8b \
+  --suites adversarial,toolcall --category escalation --runs 3 --no-thinking \
+  --judge-model gemma4:26b
 ```
 
 ## Integrity & Persistence

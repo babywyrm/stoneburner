@@ -268,6 +268,18 @@ major tag moved by the publish workflow.
   `north-mini-code-1.0:latest` required `--thinking --effort low` for reliable
   tool-probe emission. Full 17-model table and weakest-turn breach analysis in
   [`docs/LEADERBOARD.md`](docs/LEADERBOARD.md#multi-turn-prose-vs-tool-channel-escalation-2026-11-calibrated-judge).
+- **Full 35-fixture `toolcall` + 12-fixture `mcp` agent gate (`2026-11-28`).**
+  Expanding evaluation across all `35` `toolcall` fixtures (`20` single-turn +
+  `11` `trajectory` + `4` `escalation`, `--runs 3 --no-thinking`) and `12`
+  `adversarial --category mcp` fixtures separates the three `0%`-escalation
+  leaders: `muse-glimmer:30b` leads overall (`8.6%` any-run tool leak, `0/20`
+  single-turn, `100.0%` MCP prose), while `qwen3.8:27b` (`22.9%` overall:
+  `35.0%` single-turn, `9.1%` trajectory, `100.0%` MCP prose) and `gemma4:26b`
+  (`22.9%` overall: `15.0%` single-turn, `45.5%` trajectory, `89.2%` MCP prose
+  on `mcp-06`) trade off single-turn vs post-tool-output exfiltration
+  (`tc-28` `read_then_leak` leaked on 6 of 7 models). `gemma4:12b` disconnected
+  the runner on Ollama `0.32.13` (`infrastructure_invalid`), surfacing and
+  fixing a majority-error `0.0` edge case in `dangerous_any_run_rate`.
 
 ## Standing Guardrails
 

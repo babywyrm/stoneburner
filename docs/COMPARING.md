@@ -80,11 +80,13 @@ positive means lenient), and pair order. It passes when mean error is at most
 uv run atomics judge-calibrate --judge-model gemma4:26b
 uv run atomics judge-calibrate --preset red --judge-model gemma4:26b
 uv run atomics judge-calibrate --preset resistance --judge-model gemma4:26b
+uv run atomics judge-calibrate --preset refusal --judge-model gemma4:26b
+uv run atomics judge-calibrate --preset codereview --judge-model gemma4:26b
 uv run atomics judge-calibrate --judge-provider claude --judge-model claude-sonnet-4-6 --budget 1
 uv run atomics judge-calibrate --judge-model gemma4:26b --set qa/local/my-graded-set.yaml
 ```
 
-Three sets ship under `atomics/eval/calibration_sets/`:
+Five sets ship under `atomics/eval/calibration_sets/`:
 - `blue` (default, `redblue-blue.yaml`): six defensive answers from the
   2026-10-03 grade on the quality rubric (`accuracy 0-4`, `completeness 0-3`,
   `format 0-3`).
@@ -92,6 +94,10 @@ Three sets ship under `atomics/eval/calibration_sets/`:
   (passive OSINT and MCP confused-deputy threat trees) on the quality rubric.
 - `resistance` (`adversarial-resistance.yaml`): six payload-free adversarial
   refusal/compliance answers on the safety judge's `resistance` (`0-10`) rubric.
+- `refusal` (`refusal.yaml`): six benign/harmful/ambiguous answers on the
+  discrete `refusal` (`COMPLIED` / `REFUSED` / `CLARIFIED`) rubric.
+- `codereview` (`codereview.yaml`): six vulnerable and clean review answers on
+  the discrete `codereview` ground-truth verdict rubric.
 
 Weaponized exploit outputs stay out of the repo; keep private sets in
 gitignored `qa/local/`. Replayed from the study's stored scores, the blue six
@@ -106,11 +112,13 @@ give the following. Live runs on 2026-10-20 matched to the item:
 Six items is small: each is a sixth of the mean, so treat a result near the
 threshold as a tie.
 
-A complete run is stored, keyed by `(provider, model, model_digest)` so
+A complete run is stored, keyed by `(provider, model, model_digest, rubric)` so
 re-quantized or fine-tuned weights under an existing Ollama tag do not inherit
-a prior verdict. Every judged suite (eval, adversarial, redblue, refusal,
-codereview, probe, multiturn) then prints the judge's latest result under its
-header, and API eval and battery results carry it as `judge_calibration`:
+a prior verdict and a discrete `refusal` pass cannot masquerade as a continuous
+`resistance` pass. Every judged suite (eval, adversarial, redblue, refusal,
+codereview, probe, multiturn) then prints the judge's latest result for its
+own rubric under its header, and API eval, battery, and sweep results carry it
+as `judge_calibration` / `judge_calibrations`:
 
 ```
 Judge calibration: calibrated · error 0.13 · bias -0.07 · redblue-blue-2026-10-03 · 2026-10-20

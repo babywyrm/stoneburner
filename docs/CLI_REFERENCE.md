@@ -283,6 +283,8 @@ runs such as a local model judged by a paid one.
 | `atomics server --max-retained-jobs N` | Maximum finished jobs retained for polling (default: 256) |
 | `atomics server --max-active-jobs-per-caller N` | Maximum concurrent active jobs per API key (default: 4) |
 | `atomics server --max-caller-spend-usd USD` | Optional cumulative USD spend ceiling per API key across runs (SQLite-persisted) |
+| `atomics server --max-caller-rpm N` | Optional sliding-window requests-per-minute ceiling per API key (`429` + `Retry-After`) |
+| `atomics server --max-request-bytes BYTES` | Maximum HTTP request body size in bytes before returning `413` (default: 4194304) |
 | `atomics server --allowed-host URL` | Restrict caller-supplied outbound `host` / `judge_host` targets to approved HTTP(S) origins or URL prefixes (repeatable; alias `--allowed-hosts`) |
 | `atomics server --allow-codegen` | Enable remote submission of the `codegen` suite (disabled by default) |
 | `atomics worker` | Start a distributed worker (polls coordinator for tasks) |
@@ -391,7 +393,7 @@ Submit and inspect distributed benchmark runs. Three modes:
 | `-m, --model TEXT` | Model override for the executing provider |
 | `-n INTEGER` | Tasks per worker in fleet mode; tasks in total in split mode (default: 1) |
 | `--label KEY=VALUE` | Worker selector, repeatable. Fleet and full mode only; **rejected for `split`**, which assigns each task to the next available worker |
-| `--runtime [python\|node]` | Runtime for generated tasks. `node` routes tasks to npm workers via the bridge (default: `python`) |
+| `--runtime TEXT` | Required worker capability tag for generated tasks (default: `python`) |
 | `--suite SUITE` | Dispatch an `eval_request` suite (`accuracy`, `rag`, `multiturn`, `adversarial`, `codegen`, `refusal`, `redblue`, `toolcall`, `codereview`) in `fleet` or `full` mode |
 | `--category TEXT` / `--fixtures TEXT` / `--profile PATH` | Category filter, fixture ID subset, or `profiles/...` YAML target for `--suite` |
 | `--host URL` / `--judge-model TEXT` / `--judge-host URL` | Inference host, judge model, and judge host overrides (`--host` also applies to burn-loop runs) |

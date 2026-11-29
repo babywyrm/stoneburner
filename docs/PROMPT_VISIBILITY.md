@@ -216,9 +216,10 @@ new message  ≈14 tok
 What testing framework would you recommend for my project?
 ```
 
-On Ollama these are real chat messages. Other providers still receive the
-history pasted into one prompt, which the trace shows as a `[System]:` /
-`[User]:` / `[Assistant]:` transcript under `prompt` with `system [none]`.
+Every chat-capable provider sends real chat messages via `generate_chat`;
+single-string RPCs (`brain-gateway`) receive the history pasted into one
+prompt, which the trace shows as a `[System]:` / `[User]:` / `[Assistant]:`
+transcript under `prompt` with `system [none]`.
 
 **RAG puts the retrieved context in the user prompt** and sends no system
 prompt (`system [none]`).
@@ -262,9 +263,9 @@ thinking; the trace marks that call `†`.
 **Judges ask for thinking off.** A reasoning model left at its default can
 spend a small judge token cap reasoning in the visible reply and never
 reach the score lines. A judge's first call reads `thinking=false`. The
-eval, refusal, and codereview judges retry with thinking on and a budget
-when that first reply is empty or does not parse, so a second judge block
-with `thinking=true` is a retry, not a setting you chose.
+eval, rag, multiturn, refusal, and codereview judges retry with thinking on
+and a budget when that first reply is empty or does not parse, so a second
+judge block with `thinking=true` is a retry, not a setting you chose.
 
 ## Using it with other output
 

@@ -434,7 +434,7 @@ Spread benchmark work across multiple worker processes that poll a coordinator (
 
 Every worker endpoint, registration included, requires worker authentication via `X-API-Key` (pluggable `WorkerAuth`; uses the server API keys when auth is enabled). A worker has no id yet at registration, so the worker key is the only credential it can present.
 
-Workers register with `capabilities` (default `["python"]` for the built-in Python worker). The coordinator uses capabilities to route assignments: a task with `runtime` set is only claimed by workers that advertise that capability. A worker with no capabilities is treated as `python` for backwards compatibility. Pass `--lock-host` on `atomics worker` to pin outbound traffic to the worker's own `--endpoint`, `--allowed-hosts` to restrict outbound endpoints to approved origins/prefixes, and `--allow-codegen` only when the worker is permitted to execute remote `codegen` assignments.
+Workers register with `capabilities` (default `["python"]` for the built-in Python worker). The coordinator uses capabilities to route assignments: a task with `runtime` set is only claimed by workers that advertise that capability. A worker with no capabilities is treated as `python` for backwards compatibility. Pass `--lock-host` on `atomics worker` to reject caller-supplied `host` / `judge_host` overrides in dispatched assignments, `--allowed-hosts` to restrict outbound endpoints to approved origins/prefixes, and `--allow-codegen` only when the worker is permitted to execute remote `codegen` assignments.
 
 A worker that stops sending heartbeats for 120 seconds is marked offline. It is then excluded from new fleet runs, and its pinned work is failed rather than left for a host that is not coming back. The window is `atomics server --worker-absent-after SECONDS`; raise it above roughly four times your workers' `--heartbeat-interval`, or hosts that are heartbeating exactly as configured will be declared absent and lose their fleet slice.
 
@@ -455,7 +455,7 @@ Both require client authentication via `X-API-Key`. Submitting a run spends GPU 
 |--------|----------|
 | `split` | One assignment per task, claimed by whichever worker asks first. `worker_selector` is **rejected with `400`**, since each task goes to the next available worker and a selector could not be honored. |
 | `fleet` | Every worker matching `worker_selector` receives the identical task set, for cross-host comparison. |
-| `full` | One assignment containing the whole `run_request` is pinned to the first matching worker (or left unclaimed if no selector is given). The chosen worker executes the full `LoopEngine` locally. |
+| `full` | One assignment containing the whole `run_request` or `eval_request` is pinned to the first matching worker (or left unclaimed if no selector is given). The chosen worker executes the full `LoopEngine` or eval suite locally. |
 
 A `provider`/`model` in `run_request` pins every task to that provider; omit them and each worker uses its own configured provider.
 

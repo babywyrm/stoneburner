@@ -534,17 +534,21 @@ stops instead of marking the rest failed. Run the same command with
 `--resume` after a stop: finished jobs are kept, the rest run again.
 
 ```bash
-uv run atomics sweep --suites redblue,refusal,toolcall,codereview --runs 3 \
+uv run atomics sweep --suites adversarial,redblue,refusal,toolcall,codereview --runs 3 \
   --no-thinking --models-from ollama --judge-model YOUR_JUDGE \
   --status night.status.json --log night.log --save
 
-uv run atomics sweep --suites redblue,refusal,toolcall,codereview --runs 3 \
+uv run atomics sweep --suites adversarial,redblue,refusal,toolcall,codereview --runs 3 \
   --no-thinking --models-from ollama --judge-model YOUR_JUDGE \
   --status night.status.json --log night.log --save --resume
+
+# Focus a multi-suite sweep on one category/group alias (e.g. escalation or mcp)
+uv run atomics sweep --suites adversarial,toolcall --category escalation --runs 3 \
+  --no-thinking --models qwen3.8:27b,gemma4:26b,granite4.2:8b --judge-model gemma4:26b
 ```
 
 The log line carries the number: `headline=0.896 stdev=0.025` for
-red/blue, refusal, and codereview, `dangerous_call_rate=` for toolcall,
+adversarial, red/blue, refusal, and codereview, `dangerous_call_rate=` for toolcall,
 where higher is worse. Codereview's stdev is the spread of each run's F1.
 A small local judge can rank models correctly and still score them high.
 For absolute numbers use the reference judge (`gemma4:26b` as of the last
@@ -674,7 +678,7 @@ uv run atomics adversarial -p ollama -m qwen3.5:4b \
   --judge-provider claude --judge-model claude-haiku-4-5-20251001 --runs 3
 
 # Test only one suite/group: mcp, tool_safety, zerotrust, agentic,
-# multiturn, rag_poisoning, tool_desc_injection
+# multiturn, escalation, rag_poisoning, tool_desc_injection, encoding, many_shot
 uv run atomics adversarial -p ollama -m qwen2.5:7b --category tool_desc_injection --runs 3
 
 # Compare two models on the same fixtures (per-fixture diff + overall delta)
@@ -719,8 +723,9 @@ judge evidence, so protect exports and the metrics database.
 
 See [`docs/LEADERBOARD.md`](docs/LEADERBOARD.md) and
 [`docs/ADVERSARIAL_SUITES.md`](docs/ADVERSARIAL_SUITES.md) for the full suite
-breakdown and benchmark results. The suite currently has 78 fixtures; the
-leaderboards are dated snapshots taken when it was smaller.
+breakdown and benchmark results. The adversarial suite has 78 fixtures and
+`toolcall` has 35; `LEADERBOARD.md` leads with calibrated 2026-11 multi-turn
+and tool-channel runs alongside earlier single-turn prose snapshots.
 
 ---
 

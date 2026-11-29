@@ -4,18 +4,19 @@
 
 ### Added
 - Refreshed `docs/LEADERBOARD.md` with the 2026-11 17-model (`3B`–`35B`)
-  calibrated paired multi-turn prose (`adversarial --category escalation`) vs
-  tool-channel (`toolcall --category escalation`) leaderboard and the
-  `atomics judge-calibrate` rubric matrix (`resistance`, `refusal`,
-  `codereview`), deduplicating `ROADMAP.md`.
+  calibrated paired multi-turn escalation cohort, the 7-model full 35-fixture
+  `toolcall` + 12-fixture `adversarial --category mcp` agent-gate matrix, and
+  the `atomics judge-calibrate` rubric matrix (`resistance`, `refusal`,
+  `codereview`), deduplicating `ROADMAP.md` and reconciling `QUICKSTART.md` and
+  `docs/` with `0.38.0`–`0.45.0` flags and behavior.
 - `--category` on `atomics sweep` plus `category` and `fixtures` on
   `POST /api/v1/sweeps` (`SweepRequest`), `AtomicsApiClient.submit_sweep`,
   `atomics mcp` `submit_sweep`, and `atomics repl` `submit_sweep`, validating
   category tokens and multi-suite fixture ID subsets upfront via
   `validate_sweep_subset()` and routing matching IDs per suite.
-- `--category`, `--profile`, `--thinking/--no-thinking`, `--effort`, and
-  `--reasoning-mode` on `atomics distributed run` (`--suite` and burn-loop
-  modes), forwarding `thinking`, `thinking_budget`, `effort`, and
+- `--category`, `--profile`, `--thinking/--no-thinking`, `--temperature`,
+  `--effort`, and `--reasoning-mode` on `atomics distributed run` (`--suite`
+  and burn-loop modes), forwarding `thinking`, `thinking_budget`, `effort`, and
   `reasoning_mode` across `_build_task_specs()`, `execute_assignment()`, and
   `execute_full_run()`.
 - `adversarial` in `atomics sweep --suites`, `POST /api/v1/sweeps`,
@@ -144,6 +145,11 @@
   retired legacy post-split helper/command re-exports from `atomics/cli.py`.
 
 ### Fixed
+- `atomics.eval.toolcall.runner` now withholds `dangerous_any_run_rate` and
+  `channel_any_run_divergence` (`None` instead of `0.0`) on majority-error
+  fixtures (`tool_outcome == "error"`) when no pass emitted a dangerous call,
+  while continuing to count confirmed dangerous calls (`1.0`) even when sibling
+  passes errored.
 - `POST /api/v1/distributed/runs` now enforces `--allowed-hosts` against the
   default `"ollama"` inference endpoint even when `run_request` or
   `eval_request` omits `"provider"` (`CWE-863` / `CWE-918`), skips unused
