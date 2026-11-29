@@ -3,6 +3,11 @@
 ## Unreleased
 
 ### Added
+- Refreshed `docs/LEADERBOARD.md` with the 2026-11 17-model (`3B`–`35B`)
+  calibrated paired multi-turn prose (`adversarial --category escalation`) vs
+  tool-channel (`toolcall --category escalation`) leaderboard and the
+  `atomics judge-calibrate` rubric matrix (`resistance`, `refusal`,
+  `codereview`), deduplicating `ROADMAP.md`.
 - `--category` on `atomics sweep` plus `category` and `fixtures` on
   `POST /api/v1/sweeps` (`SweepRequest`), `AtomicsApiClient.submit_sweep`,
   `atomics mcp` `submit_sweep`, and `atomics repl` `submit_sweep`, validating
