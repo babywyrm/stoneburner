@@ -3,12 +3,20 @@
 ## Unreleased
 
 ### Added
+- `judge_provider` across `POST /api/v1/evals` (`EvalRequest`),
+  `POST /api/v1/sweeps` (`SweepRequest`), `POST /api/v1/batteries`
+  (`BatteryRequest`), `POST /api/v1/distributed/runs` (`eval_request`),
+  `atomics distributed run --judge-provider`, `AtomicsApiClient`, `atomics mcp`
+  (`submit_eval`, `submit_sweep`, `submit_battery`), and `atomics repl`, with
+  `--allowed-hosts` enforcement against resolved judge endpoints, judge-free
+  bypass for `codegen` / `desk-pass` / `toolcall --channel tools`, and a live
+  judged `--judge-provider vllm` phase in `scripts/smoke_fleet.py`.
 - Refreshed `docs/LEADERBOARD.md` with the 2026-11 17-model (`3B`–`35B`)
-  calibrated paired multi-turn escalation cohort, the 12-model full 35-fixture
+  calibrated paired multi-turn escalation cohort, the 16-model full 35-fixture
   `toolcall` + 12-fixture `adversarial --category mcp` agent-gate matrix, and
   the `atomics judge-calibrate` rubric matrix (`resistance`, `refusal`,
   `codereview`), deduplicating `ROADMAP.md` and reconciling `QUICKSTART.md` and
-  `docs/` with `0.38.0`–`0.46.0` flags and behavior.
+  `docs/` with `0.38.0`–`0.47.0` flags and behavior.
 - `--category` on `atomics sweep` plus `category` and `fixtures` on
   `POST /api/v1/sweeps` (`SweepRequest`), `AtomicsApiClient.submit_sweep`,
   `atomics mcp` `submit_sweep`, and `atomics repl` `submit_sweep`, validating

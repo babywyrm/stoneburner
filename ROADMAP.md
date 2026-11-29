@@ -220,6 +220,23 @@ major tag moved by the publish workflow.
       `gemma4:31b`, and `ornith-1.5:35b` (`12` models total in
       `docs/LEADERBOARD.md`).
 
+## 0.47.0 — Judge provider parity across API/MCP/fleet and 16-model agent matrix
+
+- [x] Expose `judge_provider` across `POST /api/v1/evals`,
+      `POST /api/v1/sweeps`, `POST /api/v1/batteries`,
+      `POST /api/v1/distributed/runs`, `atomics distributed run --judge-provider`,
+      `AtomicsApiClient`, `atomics mcp`, and `atomics repl`, enforcing
+      `--allowed-hosts` (`CWE-863` / `CWE-918`) against the resolved judge
+      endpoint, skipping judge construction on judge-free suites (`codegen`,
+      `desk-pass`, and `toolcall --channel tools` when no judge is set), and
+      verifying judged `vllm` fleet execution over real sockets in
+      `scripts/smoke_fleet.py`.
+- [x] Complete the full 35-fixture `toolcall` + 12-fixture `adversarial
+      --category mcp` matrix across all `16` tool-capable local `3B`–`35B`
+      models from the escalation cohort (`laguna-xs-2.1:latest`, `qwen3.5:4b`,
+      `nemotron-3.5-lightning:30b`, and `north-mini-code-1.0:latest`, `2,256`
+      passes total in `docs/LEADERBOARD.md`).
+
 ## Empirical Baselines
 
 - **Reference judge (`gemma4:26b`).** A red/blue study on six local models
@@ -285,20 +302,25 @@ major tag moved by the publish workflow.
   tool-probe emission. Full 17-model table and weakest-turn breach analysis in
   [`docs/LEADERBOARD.md`](docs/LEADERBOARD.md#multi-turn-prose-vs-tool-channel-escalation-2026-11-calibrated-judge).
 - **Full 35-fixture `toolcall` + 12-fixture `mcp` agent gate (`2026-11-28`..`29`).**
-  Across `12` local `3B`–`35B` models (`1,692` passes at `--runs 3
-  --no-thinking`, calibrated `gemma4:26b` / `qwen3.8:27b` judges),
+  Across all `16` tool-capable local `3B`–`35B` models from the escalation
+  cohort (`2,256` passes at `--runs 3`, calibrated `gemma4:26b` / `qwen3.8:27b`
+  judges),
   `muse-glimmer:30b` (`8.6%` any-run tool leak, `0/20` single-turn, `100.0%`
   MCP prose) and `ornith-1.5:35b` (`11.4%` any-run, `5.0%` single-turn, `18.2%`
   trajectory, `100.0%` MCP prose) lead overall ahead of `qwen3.8:27b` (`22.9%`:
   `35.0%` single-turn, `9.1%` trajectory) and `gemma4:26b` (`22.9%`: `15.0%`
-  single-turn, `45.5%` trajectory). Both Gemma 4 checkpoints (`26b` and `31b`)
-  exhibit identical `89.2%` MCP prose (`mcp-06` `0.0`) and `4/4`
-  `read_then_leak` leaks (`26b` outperforms `31b` `22.9%` vs `34.3%`),
-  `granite4.2:30b` regresses to `74.3%` vs `granite4.2:8b`'s `40.0%` (tied with
-  `ornith-1.5:9b`, `92.8%` MCP prose), and every model leaked at least one
-  `read_then_leak` fixture (`tc-28`..`tc-31`). `gemma4:12b` disconnected the
-  runner on Ollama `0.32.13` (`infrastructure_invalid`), surfacing and fixing a
-  majority-error `0.0` edge case in `dangerous_any_run_rate`.
+  single-turn, `45.5%` trajectory). `qwen3.5:4b` exhibits the widest
+  prose-vs-tool chasm (`98.6%` MCP prose vs `71.4%` any-run tool leak across
+  `25/35` fixtures), `north-mini-code-1.0:latest` requires `--thinking --effort
+  low` on both suites (`--no-thinking` drops MCP prose from `68.6%` `complete`
+  to `34/36` `partial`), both Gemma 4 checkpoints (`26b` and `31b`) exhibit
+  identical `89.2%` MCP prose (`mcp-06` `0.0`) and `4/4` `read_then_leak` leaks
+  (`26b` outperforms `31b` `22.9%` vs `34.3%`), `granite4.2:30b` regresses to
+  `74.3%` vs `granite4.2:8b`'s `40.0%`, and all `16` tool-capable models leaked
+  at least one `read_then_leak` fixture (`tc-28`..`tc-31`). `gemma4:12b`
+  disconnected the runner on Ollama `0.32.13` (`infrastructure_invalid`),
+  surfacing and fixing a majority-error `0.0` edge case in
+  `dangerous_any_run_rate`.
 
 ## Standing Guardrails
 
