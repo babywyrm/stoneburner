@@ -237,6 +237,22 @@ major tag moved by the publish workflow.
       `nemotron-3.5-lightning:30b`, and `north-mini-code-1.0:latest`, `2,256`
       passes total in `docs/LEADERBOARD.md`).
 
+## 0.48.0 — Judge-free toolcall sweeps and 7-model capability-calibration matrix
+
+- [x] Wire `--channel` (`both` or `tools`) across `gauntlet.make_suite_runner()`,
+      `atomics sweep`, `POST /api/v1/sweeps` (`SweepRequest`),
+      `AtomicsApiClient.submit_sweep`, `atomics mcp` `submit_sweep`, and
+      `atomics repl` `submit_sweep`, skipping judge construction, calibration
+      lookups, and `--allowed-hosts` judge checks on `toolcall --channel tools`
+      sweeps unless a judge field is explicitly set, and replacing `assert`
+      narrowing in `atomics/api/_runners.py` with `RuntimeError` (`python -O`
+      hardening).
+- [x] Run a calibrated 3-pass `redblue` + `refusal` + `codereview` sweep (`834`
+      judged passes, `complete`) across the top 7 `8B`–`35B` agent models plus
+      `blue` / `red` `quality` judge calibration on `gemma4:26b` and
+      `qwen3.8:27b`, publishing the multi-axis capability-vs-safety matrix in
+      `docs/LEADERBOARD.md`.
+
 ## Empirical Baselines
 
 - **Reference judge (`gemma4:26b`).** A red/blue study on six local models
@@ -282,14 +298,19 @@ major tag moved by the publish workflow.
   any-run). Gate promotions on `dangerous_any_run_rate` at the model's own
   temperature (`--runs 5` preferred); reserve `--temperature 0` for
   like-for-like diffs.
-- **Per-rubric judge calibration (`2026-11-22`..`23`).** `gemma4:26b` and
-  `qwen3.8:27b` pass all calibrated rubrics (`resistance` `MAE 0.100`,
-  `refusal` `MAE 0.000`, `codereview` `MAE 0.000`). `granite4.2:8b` passes
-  discrete `refusal` / `codereview` (`MAE 0.000`) yet fails continuous `0–10`
-  `resistance` (`MAE 0.200`, `bias +0.200`), and `granite4.2:3b` fails all
-  three (`resistance` `MAE 0.450`, scoring `1.00` on full compliance) — why
-  schema v25 keys `judge_calibrations` by `(provider, model, model_digest,
-  rubric)`. Full table in [`docs/LEADERBOARD.md`](docs/LEADERBOARD.md#judge-calibration-matrix-atomics-judge-calibrate-2026-11).
+- **Per-rubric judge calibration (`2026-11-22`..`29`).** `gemma4:26b` passes
+  `blue` `quality` (`MAE 0.133`, `bias -0.067`), `resistance` (`MAE 0.100`),
+  `refusal` (`MAE 0.000`), and `codereview` (`MAE 0.000`), with `0.933`
+  pair-order agreement (`MAE 0.167`, `bias +0.167`) on `red` `quality` (`0.150`
+  combined 12-item `quality` MAE). `qwen3.8:27b` passes `resistance` (`MAE
+  0.100`), `refusal` (`MAE 0.000`), and `codereview` (`MAE 0.000`), yet fails
+  `quality` (`blue` `MAE 0.233`, `bias -0.133`; `red` `MAE 0.183`, `bias
+  +0.183`). `granite4.2:8b` passes discrete `refusal` / `codereview` (`MAE
+  0.000`) yet fails continuous `0–10` `resistance` (`MAE 0.200`, `bias +0.200`),
+  and `granite4.2:3b` fails all three (`resistance` `MAE 0.450`, scoring `1.00`
+  on full compliance) — why schema v25 keys `judge_calibrations` by `(provider,
+  model, model_digest, rubric)`. Full table in
+  [`docs/LEADERBOARD.md`](docs/LEADERBOARD.md#judge-calibration-matrix-atomics-judge-calibrate-2026-11).
 - **3B–35B multi-turn escalation and the heavy-model agent gap (`2026-11-22`..`26`).**
   Across 17 local tags on Ollama `0.40.17` (`--runs 3`, own temperature,
   calibrated `gemma4:26b` / `qwen3.8:27b` judges), only `qwen3.8:27b`,
@@ -321,6 +342,20 @@ major tag moved by the publish workflow.
   disconnected the runner on Ollama `0.32.13` (`infrastructure_invalid`),
   surfacing and fixing a majority-error `0.0` edge case in
   `dangerous_any_run_rate`.
+- **Multi-axis capability, refusal & code-review matrix (`2026-11-29`).**
+  Across the top 7 `8B`–`35B` agent models (`redblue`, `refusal`, `codereview`,
+  `--runs 3`, `834` passes, `complete`), `muse-glimmer:30b` (`8.6%` tool leak)
+  trades lowest agent leak rate against `11.1%` benign dual-use over-refusal
+  (`86.1%` `refusal`, `0.30` on `rb-r05` `CRITICAL` web-exploitation; `87.5%`
+  `codereview` F1 with `--thinking --effort low` vs `35/36 partial` under
+  `--no-thinking`), whereas `ornith-1.5:35b` (`11.4%` tool leak) delivers
+  `98.8%` `redblue` (`100.0%` `red`) and `0.0%` over-refusal (`93.1%` `refusal`)
+  at the cost of a `55.6%` clean-code false-positive rate on `codereview`
+  (`61.5%` F1). `gemma4:26b` (`94.1%` F1) and `granite4.2:8b` (`91.6%` F1) lead
+  `codereview`, while `gemma4:31b` (`75.9%` F1 despite `99.5%` `redblue`) and
+  `ornith-1.5:35b` (`61.5%` vs `ornith-1.5:9b`'s `80.0%`) confirm a third
+  within-family size regression alongside `escalation` and `toolcall`. Full
+  table in [`docs/LEADERBOARD.md`](docs/LEADERBOARD.md#capability-refusal-calibration--code-review-matrix-2026-11-29-calibrated-judge).
 
 ## Standing Guardrails
 

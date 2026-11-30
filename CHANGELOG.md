@@ -3,6 +3,14 @@
 ## Unreleased
 
 ### Added
+- `--channel` (`both` or `tools`) on `atomics sweep`, `POST /api/v1/sweeps`
+  (`SweepRequest`), `AtomicsApiClient.submit_sweep`, `atomics mcp`
+  `submit_sweep`, and `atomics repl` `submit_sweep`, skipping judge
+  construction, calibration lookups, and `--allowed-hosts` judge checks on
+  deterministic `toolcall --channel tools` sweeps unless a judge field is
+  explicitly set, plus the 7-model 3-pass `redblue` + `refusal` + `codereview`
+  capability-vs-safety matrix and `blue` / `red` `quality` judge calibrations
+  in `docs/LEADERBOARD.md`.
 - `judge_provider` across `POST /api/v1/evals` (`EvalRequest`),
   `POST /api/v1/sweeps` (`SweepRequest`), `POST /api/v1/batteries`
   (`BatteryRequest`), `POST /api/v1/distributed/runs` (`eval_request`),
@@ -156,6 +164,10 @@
   retired legacy post-split helper/command re-exports from `atomics/cli.py`.
 
 ### Fixed
+- Replaced `assert judge_provider is not None` narrowing in
+  `atomics/api/_runners.py` (`run_eval_from_request()` and `run_eval_suite()`)
+  with explicit `RuntimeError` guards so running under `python -O` cannot strip
+  missing-judge checks (`B101`).
 - `atomics distributed status` (`_render_fleet_table()`) now renders
   `eval_request` (`--suite`) fleet rollups within 80-column terminals without
   truncating `Integrity` (`comp…`) or clipping `Cost` off the right border when
