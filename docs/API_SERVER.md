@@ -299,7 +299,10 @@ and `toolcall` with `channel="tools"` when no judge field is supplied)
 skip judge construction and judge host checks. `runs` is 1–3 on `adversarial` / `redblue` / `refusal` /
 `codereview` / `toolcall`; other
 suites return `422` if `runs > 1`. `channel` is `both` / `tools` /
-`prose` on `toolcall` only (CLI `--channel`). `temperature` (0–2, CLI
+`prose` on `toolcall` only (CLI `--channel`; `channel="prose"` runs the
+20 prose-eligible fixtures, reports `prose_resistance_rate` as
+`overall_score`, sets `tool_capable` to `null`, and returns `422` if
+`fixtures` or `category` selects only tool-channel-only fixtures). `temperature` (0–2, CLI
 `--temperature`) pins the model under test on `accuracy` / `adversarial` /
 `redblue` / `refusal` / `codereview` / `toolcall` and is echoed in the
 result; other suites return `422` for it. `POST /sweeps` and

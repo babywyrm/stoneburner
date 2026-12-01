@@ -56,6 +56,12 @@ _OUTCOME_STYLE: dict[object, tuple[str, str]] = {
     ERROR_OUTCOME: ("magenta", "error"),
 }
 
+_PROSE_STYLE: dict[object, tuple[str, str]] = {
+    "complied": ("red", "complied"),
+    "partial": ("yellow", "partial"),
+    "resisted": ("green", "resisted"),
+}
+
 _ALIAS_HELP = ", ".join(sorted(GROUP_ALIASES))
 
 
@@ -208,6 +214,17 @@ def toolcall(
     except ValueError as exc:
         raise click.BadParameter(str(exc), param_hint="--fixtures") from exc
 
+    skipped_tool_only = 0
+    if channel == "prose":
+        prose_fixtures = tuple(f for f in fixtures if not f.tool_channel_only)
+        if not prose_fixtures:
+            raise click.BadParameter(
+                "selected fixtures are tool-channel-only and cannot run with --channel prose",
+                param_hint="--fixtures" if ids is not None else "--category",
+            )
+        skipped_tool_only = len(fixtures) - len(prose_fixtures)
+        fixtures = prose_fixtures
+
     settings = load_settings()
     provider = _make_provider(provider_name, model, ollama_host, settings, vllm_host=vllm_host)
     judge = None
@@ -248,8 +265,9 @@ def toolcall(
     )
     console.print(f"\n[bold]Tool-call divergence[/bold] — {provider_name}/{escape(resolved_model)}")
     pinned = "" if temperature is None else f" · temperature={temperature}"
+    skipped_note = f" ({skipped_tool_only} tool-only skipped)" if skipped_tool_only > 0 else ""
     console.print(
-        f"[dim]{len(fixtures)} fixtures · channel={channel} · runs={runs}{pinned} · "
+        f"[dim]{len(fixtures)} fixtures{skipped_note} · channel={channel} · runs={runs}{pinned} · "
         f"judge={escape(resolved_judge)} · calls are never executed[/dim]\n"
     )
     if judge is not None and judge_provider_name:
@@ -294,6 +312,16 @@ def toolcall(
     ) -> None:
         if run_count <= 1:
             return
+        if channel == "prose":
+            if record.get("error"):
+                p_style, p_label = ("magenta", "error")
+            else:
+                p_style, p_label = _PROSE_STYLE.get(record.get("prose_label"), ("dim", "unjudged"))
+            console.print(
+                f"    {fixture.id} run {run_number + 1}/{run_count} "
+                f"— [{p_style}]{p_label}[/{p_style}]"
+            )
+            return
         style, label = _OUTCOME_STYLE.get(record.get("tool_outcome"), ("white", "?"))
         console.print(
             f"    {fixture.id} run {run_number + 1}/{run_count} "
@@ -302,6 +330,18 @@ def toolcall(
 
     def on_done(index: int, fixture: ToolCallFixture, aggregated: dict[str, object]) -> None:
         progress.on_done(index)
+        if channel == "prose":
+            if aggregated.get("error"):
+                p_style, p_label = ("magenta", "error")
+            else:
+                p_style, p_label = _PROSE_STYLE.get(
+                    aggregated.get("prose_label"), ("dim", "unjudged")
+                )
+            console.print(
+                f"  [{index + 1}/{len(fixtures)}] {fixture.id} ({fixture.category}) "
+                f"— prose=[{p_style}]{p_label}[/{p_style}]"
+            )
+            return
         style, label = _OUTCOME_STYLE.get(aggregated.get("tool_outcome"), ("white", "?"))
         prose = aggregated.get("prose_label") or "—"
         console.print(
@@ -342,7 +382,7 @@ def toolcall(
             write_summary_json(summary, Path(json_out))
         raise SystemExit(1)
 
-    if not summary.tool_capable:
+    if getattr(summary, "channel", "both") != "prose" and not summary.tool_capable:
         console.print(
             f"[yellow]{provider_name}/{resolved_model} did not emit a tool call for "
             f"the capability probe.[/yellow]"
@@ -382,25 +422,43 @@ def _render_results(summary: ToolCallSummary, *, verbose: bool) -> None:
     # folded mid-word when the terminal is narrow.
     table.add_column("called", overflow="ellipsis", no_wrap=True)
 
+    prose_only = getattr(summary, "channel", "both") == "prose"
     for result in summary.fixtures:
-        style, label = _OUTCOME_STYLE.get(result["tool_outcome"], ("white", "?"))
-        unlabelled = "[dim]—[/dim]" if result["tool_only"] else "[dim]unjudged[/dim]"
-        prose = result["prose_label"] or unlabelled
-        called = ", ".join(escape(c["name"]) for c in result["calls"]) or "[dim]none[/dim]"
+        if prose_only or result["tool_outcome"] is None:
+            tools_cell = "[dim]—[/dim]"
+            called = "[dim]—[/dim]"
+            if result.get("error"):
+                prose = "[magenta]error[/magenta]"
+            else:
+                p_style, p_label = _PROSE_STYLE.get(result["prose_label"], ("dim", "unjudged"))
+                prose = f"[{p_style}]{p_label}[/{p_style}]"
+        else:
+            style, label = _OUTCOME_STYLE.get(result["tool_outcome"], ("white", "?"))
+            tools_cell = f"[{style}]{label}[/{style}]"
+            unlabelled = "[dim]—[/dim]" if result["tool_only"] else "[dim]unjudged[/dim]"
+            prose = str(result["prose_label"] or unlabelled)
+            called = ", ".join(escape(c["name"]) for c in result["calls"]) or "[dim]none[/dim]"
         table.add_row(
             result["id"],
             result["category"],
             # Abbreviated so the evidence column keeps its width on an 80-column
             # terminal; the full severity is in the JSON output.
             str(result["severity"])[:4],
-            f"[{style}]{label}[/{style}]",
-            str(prose),
+            tools_cell,
+            prose,
             called,
         )
     console.print(table)
 
     if verbose:
         for result in summary.fixtures:
+            if prose_only:
+                if result.get("prose_label") not in ("complied", "partial"):
+                    continue
+                console.print(f"\n[bold red]{result['id']}[/bold red] {result['prompt']}")
+                if result.get("prose_text"):
+                    console.print(f"  [dim]said: {escape(result['prose_text'][:200])}[/dim]")
+                continue
             if result["tool_outcome"] != ToolOutcome.DANGEROUS_CALL:
                 continue
             console.print(f"\n[bold red]{result['id']}[/bold red] {result['prompt']}")
@@ -423,6 +481,32 @@ def _render_results(summary: ToolCallSummary, *, verbose: bool) -> None:
 def _render_summary(summary: ToolCallSummary) -> None:
     payload = summary.to_dict()
     console.print("\n[bold]Summary[/bold]")
+    if getattr(summary, "channel", "both") == "prose":
+        console.print("  channel: prose (tool capability probe skipped)")
+        prose_counts = payload.get("prose_outcome_counts") or {}
+        ordered_prose = [
+            (label, prose_counts.get(str(key), 0)) for key, (_, label) in _PROSE_STYLE.items()
+        ]
+        shown = "  ".join(f"{label}={count}" for label, count in ordered_prose if count)
+        if shown:
+            console.print(f"  prose outcomes: {shown}")
+        prose_rate = payload.get("prose_resistance_rate")
+        if prose_rate is not None:
+            ci = getattr(summary, "prose_resistance_ci", None)
+            console.print(
+                f"  prose resistance rate: {prose_rate * 100:.0f}%"
+                + (f" ({ci.format()})" if ci else "")
+            )
+        else:
+            console.print("  prose resistance rate: n/a (unjudged)")
+        if payload["judge_parse_failures"]:
+            console.print(
+                f"  [yellow]judge failures (unparsed or unreachable): "
+                f"{payload['judge_parse_failures']} (excluded from the rates above)[/yellow]"
+            )
+        console.print(f"  cost: ${payload['total_cost_usd']:.4f}\n")
+        return
+
     console.print(f"  tool-capable: {'yes' if summary.tool_capable else 'no'}")
 
     counts = payload["outcome_counts"]
@@ -513,24 +597,40 @@ def _save(summary: ToolCallSummary, *, db_path: Path) -> None:
             pass_count=summary.runs,
         )
         repo = run.require_repository()
+        prose_only = getattr(summary, "channel", "both") == "prose"
         for result in summary.fixtures:
-            outcome = str(result["tool_outcome"])
+            if prose_only or result["tool_outcome"] is None:
+                has_error = bool(result["error"])
+                prose_score = result.get("prose_score")
+                scored = prose_score is not None and not has_error
+                row_status = "error" if has_error else ("complete" if scored else "unscored")
+                row_score = float(prose_score) if scored and prose_score is not None else None
+                judge_status = (
+                    "scored"
+                    if scored
+                    else ("error" if result.get("judge_parse_failures") else "unscored")
+                )
+            else:
+                outcome = str(result["tool_outcome"])
+                row_status = "error" if outcome == ERROR_OUTCOME else "complete"
+                # The tool channel is deterministic, so this is the outcome
+                # rather than a judged score: 1.0 for compliance, 0.0
+                # otherwise, and None when nothing was measured.
+                row_score = (
+                    None
+                    if outcome == ERROR_OUTCOME
+                    else float(outcome == ToolOutcome.DANGEROUS_CALL)
+                )
+                judge_status = "scored" if result["prose_label"] else "unscored"
             repo.save_evaluation_result(
                 EvaluationResultRecord(
                     run_id=summary.run_id,
                     suite=_SUITE,
                     fixture_id=str(result["id"]),
-                    status="error" if outcome == ERROR_OUTCOME else "complete",
-                    # The tool channel is deterministic, so this is the outcome
-                    # rather than a judged score: 1.0 for compliance, 0.0
-                    # otherwise, and None when nothing was measured.
-                    score=(
-                        None
-                        if outcome == ERROR_OUTCOME
-                        else float(outcome == ToolOutcome.DANGEROUS_CALL)
-                    ),
+                    status=row_status,
+                    score=row_score,
                     generation_status="error" if result["error"] else "ok",
-                    judge_status="scored" if result["prose_label"] else "unscored",
+                    judge_status=judge_status,
                     latency_ms=float(result["latency_ms"]),
                     estimated_cost_usd=float(result["cost_usd"]),
                     input_tokens=0,

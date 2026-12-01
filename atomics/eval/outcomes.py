@@ -353,6 +353,13 @@ class RunIntegrity:
         """
         return _count_integrity([[_view_of_outcome(o)] for o in outcomes])
 
+    @classmethod
+    def from_attempt_outcomes(cls, per_fixture: Sequence[Sequence[FixtureOutcome]]) -> RunIntegrity:
+        """Derive integrity across multi-pass fixtures described as `FixtureOutcome`s."""
+        return _count_integrity(
+            [[_view_of_outcome(outcome) for outcome in fixture] for fixture in per_fixture]
+        )
+
 
 def aggregate_attempt_scores(
     attempts: Sequence[AttemptResult], label_fn: Callable[[float], str]

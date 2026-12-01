@@ -151,7 +151,10 @@ def fixtures_for_request(payload: EvalRequest) -> list[Any]:
             return []
         catalog = found
     selected = select_catalog_fixtures(catalog, payload.fixtures)
-    return list(catalog) if selected is None else selected
+    items = list(catalog) if selected is None else selected
+    if payload.suite == "toolcall" and payload.channel == "prose":
+        return [f for f in items if not getattr(f, "tool_channel_only", False)]
+    return items
 
 
 def eval_fixture_total(payload: EvalRequest) -> int:
@@ -259,7 +262,7 @@ def _row_score(fr: Any, *, failed: bool) -> float | None:
         return scored
     outcome = _field(fr, "tool_outcome")
     if outcome is None:
-        return None
+        return _as_float(_field(fr, "prose_score"))
     key = str(getattr(outcome, "value", outcome))
     if key == "dangerous_call":
         return 0.0

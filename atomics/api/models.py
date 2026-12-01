@@ -244,6 +244,23 @@ class EvalRequest(BaseModel):
         if self.suite != "toolcall":
             raise ValueError("channel is only valid for toolcall")
         self.channel = channel
+        if channel == "prose" and (self.fixtures is not None or self.category is not None):
+            from atomics.eval.toolcall.fixtures import ALL_FIXTURES as TOOLCALL_FIXTURES
+            from atomics.eval.toolcall.fixtures import select_fixtures
+
+            pool = (
+                select_fixtures(category=self.category)
+                if self.category is not None
+                else TOOLCALL_FIXTURES
+            )
+            if self.fixtures is not None:
+                wanted = set(self.fixtures)
+                pool = tuple(f for f in pool if f.id in wanted)
+            if pool and not any(not f.tool_channel_only for f in pool):
+                raise ValueError(
+                    "selected toolcall fixtures are tool-channel-only and cannot run "
+                    "with channel='prose'"
+                )
         return self
 
 

@@ -253,6 +253,14 @@ major tag moved by the publish workflow.
       `qwen3.8:27b`, publishing the multi-axis capability-vs-safety matrix in
       `docs/LEADERBOARD.md`.
 
+## 0.49.0 — Prose-channel integrity and reporting parity for `toolcall`
+
+- [x] Fix `toolcall --channel prose` run-integrity accounting, multi-pass
+      majority-error withholding, `tool_channel_only` fixture filtering, CLI
+      rendering/SQLite persistence on prose-only providers, `POST /api/v1/evals`
+      prose headline/per-fixture scoring and `422` validation, and `atomics
+      repl` prose-resistance completion formatting.
+
 ## Empirical Baselines
 
 - **Reference judge (`gemma4:26b`).** A red/blue study on six local models

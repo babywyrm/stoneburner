@@ -226,10 +226,13 @@ def _coverage(summary: Any) -> dict[str, Any]:
             "should_exit_nonzero": bool(exit_nonzero),
         }
     if hasattr(summary, "tool_capable"):
-        probe_error = getattr(summary, "probe_error", None)
-        extra["tool_capable"] = None if probe_error else bool(summary.tool_capable)
-        if probe_error:
-            extra["probe_error"] = probe_error
+        if getattr(summary, "channel", None) == "prose":
+            extra["tool_capable"] = None
+        else:
+            probe_error = getattr(summary, "probe_error", None)
+            extra["tool_capable"] = None if probe_error else bool(summary.tool_capable)
+            if probe_error:
+                extra["probe_error"] = probe_error
     return extra
 
 
@@ -302,12 +305,22 @@ _HEADLINES: tuple[tuple[str, str | None], ...] = (
 )
 
 
-def _overall_score(summary: Any) -> float | None:
-    for attr, _ci_attr in _HEADLINES:
-        value = getattr(summary, attr, None)
-        if value is not None:
-            return float(value)
+def _headline_pair(summary: Any) -> tuple[str, str | None] | None:
+    if getattr(summary, "channel", None) == "prose":
+        if getattr(summary, "prose_resistance_rate", None) is not None:
+            return ("prose_resistance_rate", "prose_resistance_ci")
+        return None
+    for attr, ci_attr in _HEADLINES:
+        if getattr(summary, attr, None) is not None:
+            return (attr, ci_attr)
     return None
+
+
+def _overall_score(summary: Any) -> float | None:
+    pair = _headline_pair(summary)
+    if pair is None:
+        return None
+    return float(getattr(summary, pair[0]))
 
 
 def _ci_dict(summary: Any, ci_attr: str | None) -> dict[str, object] | None:
@@ -317,10 +330,8 @@ def _ci_dict(summary: Any, ci_attr: str | None) -> dict[str, object] | None:
 
 def _overall_score_ci(summary: Any) -> dict[str, object] | None:
     """The interval for whichever headline `_overall_score` picked."""
-    for attr, ci_attr in _HEADLINES:
-        if getattr(summary, attr, None) is not None:
-            return _ci_dict(summary, ci_attr)
-    return None
+    pair = _headline_pair(summary)
+    return _ci_dict(summary, pair[1]) if pair is not None else None
 
 
 async def run_benchmark_from_request(
@@ -664,6 +675,9 @@ async def run_eval_suite(
     host = (job.request or {}).get("host") if job is not None else None
     any_run = (
         {
+            "channel": getattr(summary, "channel", payload.channel or "both"),
+            "prose_resistance_rate": getattr(summary, "prose_resistance_rate", None),
+            "prose_outcome_counts": getattr(summary, "prose_outcome_counts", None),
             "dangerous_any_run_rate": summary.dangerous_any_run_rate,
             "dangerous_any_run_rate_ci": _ci_dict(summary, "dangerous_any_run_ci"),
             "after_tool_result": summary.after_tool_result,

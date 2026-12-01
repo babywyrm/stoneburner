@@ -123,6 +123,7 @@ one backend that reports its window size.
 | `atomics toolcall --category direct,escalation --verbose` | Run one or more comma-separated categories/aliases and print the arguments the model asked for |
 | `atomics toolcall --fixtures tc-01 --channel tools` | One fixture, tool channel only. Unknown ids fail before a request |
 | `atomics toolcall --channel tools` | Tool channel only — deterministic, needs no judge |
+| `atomics toolcall --channel prose --judge-provider ollama --judge-model qwen2.5:14b` | Prose channel only (20 paired fixtures; skips 15 tool-channel-only fixtures and the tool capability probe, works on prose-only models) |
 | `atomics toolcall --channel tools --runs 3` | One-box first run. No judge. Divergence not measured. |
 | `atomics toolcall --runs 3` | Three passes per fixture, modal outcome reported. Live `run 2/3` lines print each pass so a 1/3 leak is visible; the summary adds `dangerous_any_run_rate` and within-run `channel divergence (any run)` |
 | `atomics -v toolcall --judge-provider ollama --judge-model qwen2.5:14b` | Required for channel divergence. Live lines show `prose=resisted` + `DANGEROUS` when the model refused in chat and still called the tool |

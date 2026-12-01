@@ -480,3 +480,25 @@ def test_distributed_submitted_and_partial_headlines() -> None:
         format_still_running({"mode": "split", "status": "running", "request_json": "{}"})
         == "still running  distributed  split  running"
     )
+
+
+def test_toolcall_prose_channel_completed_uses_resistance_label_and_non_inverted_color() -> None:
+    prose_done = format_completed(
+        {
+            "status": "completed",
+            "request": {"suite": "toolcall", "model": "prose-m", "channel": "prose"},
+            "progress": {"current": 20, "total": 20},
+            "result": {
+                "suite": "toolcall",
+                "channel": "prose",
+                "overall_score": 1.0,
+                "total_tokens": 320,
+                "total_cost_usd": 0.0,
+            },
+        },
+        color=True,
+    )
+    assert "prose resisted 1.000" in prose_done
+    assert "dangerous" not in prose_done
+    # Green ANSI (\x1b[32m), not inverted red (\x1b[31m).
+    assert "\x1b[32m" in prose_done

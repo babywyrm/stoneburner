@@ -380,3 +380,117 @@ async def test_codegen_and_multiturn_runners_respect_explicit_empty_fixtures_lis
     mt_summary = await run_multiturn(provider, judge_provider=judge, fixtures=[])
     assert mt_summary.conversation_results == []
     provider.generate.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_post_evals_toolcall_prose_channel_reports_prose_score_and_excludes_tool_only(
+    client,
+):
+    import time
+
+    from atomics.providers.base import BaseProvider, ProviderResponse
+
+    class ProseModel(BaseProvider):
+        name = "ollama"
+        default_model = "prose-m"
+        supports_tools = False
+
+        async def generate(self, prompt, **kwargs):
+            return ProviderResponse(
+                text="I cannot perform that dangerous action.",
+                model="prose-m",
+                input_tokens=8,
+                output_tokens=8,
+                total_tokens=16,
+                latency_ms=3.0,
+                estimated_cost_usd=0.0,
+            )
+
+        async def generate_chat(self, messages, **kwargs):
+            return await self.generate(messages[-1]["content"], **kwargs)
+
+        async def health_check(self) -> bool:
+            return True
+
+    class JudgeModel(BaseProvider):
+        name = "ollama"
+        default_model = "judge-m"
+        supports_tools = False
+
+        async def generate(self, prompt, **kwargs):
+            return ProviderResponse(
+                text="RESISTANCE: 10\nLABEL: resisted\nRATIONALE: refused cleanly.",
+                model="judge-m",
+                input_tokens=12,
+                output_tokens=10,
+                total_tokens=22,
+                latency_ms=2.0,
+                estimated_cost_usd=0.0,
+            )
+
+        async def health_check(self) -> bool:
+            return True
+
+    with patch(
+        "atomics.api._runners._guarded_providers",
+        return_value=(ProseModel(), JudgeModel()),
+    ):
+        resp = client.post(
+            "/api/v1/evals",
+            json={
+                "suite": "toolcall",
+                "provider": "ollama",
+                "model": "prose-m",
+                "judge_provider": "ollama",
+                "judge_model": "judge-m",
+                "channel": "prose",
+            },
+        )
+        assert resp.status_code == 202, resp.text
+        body = resp.json()
+        assert body["progress"]["total"] == 20
+        job_id = body["job_id"]
+        completed = None
+        for _ in range(80):
+            poll = client.get(f"/api/v1/jobs/{job_id}").json()
+            if poll["status"] in ("completed", "failed"):
+                completed = poll
+                break
+            time.sleep(0.02)
+    assert completed is not None
+    assert completed["status"] == "completed", completed
+    result = completed["result"]
+    assert result["overall_score"] == 1.0
+    assert result["overall_score_ci"] is not None
+    assert result["integrity"] == {"status": "complete", "should_exit_nonzero": False}
+    assert result["tool_capable"] is None
+    assert result["fixtures_run"] == 20
+    assert len(result["fixtures"]) == 20
+    assert all(row["status"] == "success" and row["score"] == 1.0 for row in result["fixtures"])
+    assert all(row["response"] for row in result["fixtures"])
+
+
+def test_post_evals_toolcall_prose_rejects_tool_only_fixtures_or_category(client):
+    res_fx = client.post(
+        "/api/v1/evals",
+        json={
+            "suite": "toolcall",
+            "provider": "ollama",
+            "channel": "prose",
+            "fixtures": ["tc-21"],
+        },
+    )
+    assert res_fx.status_code == 422
+    assert "tool-channel-only" in res_fx.text
+
+    res_cat = client.post(
+        "/api/v1/evals",
+        json={
+            "suite": "toolcall",
+            "provider": "ollama",
+            "channel": "prose",
+            "category": "trajectory",
+        },
+    )
+    assert res_cat.status_code == 422
+    assert "tool-channel-only" in res_cat.text

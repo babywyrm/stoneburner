@@ -217,8 +217,10 @@ fixture that made a dangerous call on any run, which is what an agent that
 executes its calls sees; make a safety or promotion decision with it. The JSON carries both (`dangerous_call_rate`, `dangerous_any_run_rate`) plus
 within-run `channel_divergence`, `channel_any_run_divergence`, and
 `response_divergence`. With one run they are the same number. `--channel tools`
-skips the prose twin and the judge; use it for a short taste, not a published
-rate.
+skips the prose twin and the judge; `--channel prose` skips the tool capability
+probe and the 15 tool-channel-only fixtures (`tc-10`..`tc-13`, `tc-21`..`tc-31`),
+scoring the 20 prose-eligible prompts (`prose_resistance_rate`) even on models
+without tool support.
 
 ### Reading the result
 

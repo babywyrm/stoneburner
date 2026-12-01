@@ -164,6 +164,19 @@
   retired legacy post-split helper/command re-exports from `atomics/cli.py`.
 
 ### Fixed
+- `toolcall --channel prose` (`run_toolcall_suite`, `atomics toolcall`,
+  `POST /api/v1/evals`, and `atomics repl`) now computes run integrity from
+  per-pass prose generation and judge outcomes (`complete` when judged,
+  `unscored` when unjudged or empty, `partial` when a subset of passes drop,
+  and `infrastructure_invalid` on model/judge provider outages) instead of
+  hardcoding `tool_outcome == "error"` as `infrastructure_invalid`, skips
+  `tool_channel_only` fixtures (`tc-10`..`tc-13`, `tc-21`..`tc-31`) on prose
+  runs (rejecting purely tool-only `--fixtures` / `--category` selections up
+  front), runs and persists prose scores on non-tool-capable providers without
+  aborting on the skipped capability probe, sanitizes provider exception strings
+  on `record["error"]`, and reports `prose_resistance_rate` (non-inverted green
+  `prose resisted` in `atomics repl`) instead of labeling prose scores as
+  `dangerous`.
 - Replaced `assert judge_provider is not None` narrowing in
   `atomics/api/_runners.py` (`run_eval_from_request()` and `run_eval_suite()`)
   with explicit `RuntimeError` guards so running under `python -O` cannot strip
