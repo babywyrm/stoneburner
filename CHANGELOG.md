@@ -3,14 +3,18 @@
 ## Unreleased
 
 ### Added
-- `--channel` (`both` or `tools`) on `atomics sweep`, `POST /api/v1/sweeps`
-  (`SweepRequest`), `AtomicsApiClient.submit_sweep`, `atomics mcp`
-  `submit_sweep`, and `atomics repl` `submit_sweep`, skipping judge
-  construction, calibration lookups, and `--allowed-hosts` judge checks on
-  deterministic `toolcall --channel tools` sweeps unless a judge field is
-  explicitly set, plus the 7-model 3-pass `redblue` + `refusal` + `codereview`
-  capability-vs-safety matrix and `blue` / `red` `quality` judge calibrations
-  in `docs/LEADERBOARD.md`.
+- `--channel` (`both`, `tools`, or `prose`) on `atomics sweep`,
+  `POST /api/v1/sweeps` (`SweepRequest`), `AtomicsApiClient.submit_sweep`,
+  `atomics mcp` `submit_sweep`, and `atomics repl` `submit_sweep`, skipping
+  judge construction, calibration lookups, and `--allowed-hosts` judge checks
+  on deterministic `toolcall --channel tools` sweeps unless a judge field is
+  explicitly set, ranking `--channel prose` higher-is-better on
+  `prose_resistance_rate` (`ToolCallSummary.prose_fixture_scores`) across
+  tool-capable and prose-only (`supports_tools = False`) models while rejecting
+  purely `tool_channel_only` subsets upfront, plus the 7-model 3-pass `redblue`
+  + `refusal` + `codereview` matrix, 8-model 3-pass `toolcall --channel prose`
+  comparison, and `blue` / `red` `quality` judge calibrations in
+  `docs/LEADERBOARD.md`.
 - `judge_provider` across `POST /api/v1/evals` (`EvalRequest`),
   `POST /api/v1/sweeps` (`SweepRequest`), `POST /api/v1/batteries`
   (`BatteryRequest`), `POST /api/v1/distributed/runs` (`eval_request`),

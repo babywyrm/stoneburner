@@ -179,9 +179,9 @@ def suite_persister(db_path: Path) -> Callable[[str, str, str, object], None]:
 )
 @click.option(
     "--channel",
-    type=click.Choice(["both", "tools"], case_sensitive=False),
+    type=click.Choice(["both", "tools", "prose"], case_sensitive=False),
     default=None,
-    help="Toolcall channel mode when toolcall is in --suites (both or tools).",
+    help="Toolcall channel mode when toolcall is in --suites (both, tools, or prose).",
 )
 @click.option("--thinking/--no-thinking", "thinking_flag", default=None)
 @click.option("--thinking-budget", type=int, default=None)
@@ -316,7 +316,9 @@ def sweep(
         category_norm, fixture_ids = validate_sweep_subset(
             suite_list, category=category, fixture_ids=raw_fixture_ids
         )
-        channel_norm = validate_sweep_channel(suite_list, channel)
+        channel_norm = validate_sweep_channel(
+            suite_list, channel, category=category_norm, fixture_ids=fixture_ids
+        )
     except ValueError as exc:
         raise click.ClickException(str(exc)) from exc
     if models_from == "ollama":

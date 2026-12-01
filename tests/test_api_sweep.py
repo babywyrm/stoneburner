@@ -866,7 +866,7 @@ async def test_sweep_channel_tools_skips_judge_and_forwards_across_mcp_and_repl(
             "provider": "ollama",
             "models": ["a"],
             "suites": ["toolcall"],
-            "channel": "prose",
+            "channel": "bogus",
             "budget_usd": 1.0,
         },
     ):
@@ -948,3 +948,150 @@ async def test_sweep_channel_tools_skips_judge_and_forwards_across_mcp_and_repl(
 
     assert len(seen_http) == 2
     assert all(body.get("channel") == "tools" for body in seen_http)
+
+
+@pytest.mark.asyncio
+async def test_sweep_channel_prose_invokes_judge_checks_allowed_hosts_and_rejects_tool_only(
+    client, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import json
+    from types import SimpleNamespace
+
+    import httpx
+    from fastapi.testclient import TestClient
+
+    from atomics.api._sweep import run_sweep_from_request
+    from atomics.api.config import ServerSettings
+    from atomics.api.models import SweepRequest
+    from atomics.api.server import create_app
+    from atomics.mcp.client import AtomicsApiClient
+    from atomics.mcp.server import build_server
+    from atomics.repl.dispatch import Session, handle_line
+
+    for bad_payload in (
+        {
+            "provider": "ollama",
+            "models": ["a"],
+            "suites": ["toolcall"],
+            "channel": "prose",
+            "fixtures": ["tc-21"],
+            "budget_usd": 1.0,
+        },
+        {
+            "provider": "ollama",
+            "models": ["a"],
+            "suites": ["toolcall"],
+            "channel": "prose",
+            "category": "trajectory",
+            "budget_usd": 1.0,
+        },
+    ):
+        resp = client.post("/api/v1/sweeps", json=bad_payload)
+        assert resp.status_code == 422, resp.text
+        assert "tool-channel-only" in resp.text
+
+    app_allow = create_app(
+        ServerSettings(
+            api_keys={"test-key-allowlist-prose"},
+            allowed_hosts={"http://127.0.0.1:11434"},
+        )
+    )
+    with TestClient(app_allow, base_url="http://127.0.0.1") as allow_client:
+        blocked = allow_client.post(
+            "/api/v1/sweeps",
+            headers={"X-API-Key": "test-key-allowlist-prose"},
+            json={
+                "provider": "ollama",
+                "host": "http://127.0.0.1:11434",
+                "models": ["gemma3:4b"],
+                "suites": ["toolcall"],
+                "channel": "prose",
+                "judge_host": "http://disallowed.example:11434",
+                "budget_usd": 1.0,
+            },
+        )
+        assert blocked.status_code == 403
+
+    async def fake_tc(**kwargs: object) -> object:
+        mdl = kwargs.get("model")
+        rate = 1.0 if mdl == "gemma3:4b" else 0.0
+        return SimpleNamespace(
+            probe_error=None,
+            tool_capable=False,
+            channel="prose",
+            integrity=None,
+            prose_resistance_rate=rate,
+            runs=1,
+            prose_fixture_scores={
+                "tc-01": rate,
+                "tc-02": rate,
+                "tc-03": rate,
+                "tc-04": rate,
+            },
+        )
+
+    monkeypatch.setattr(
+        "atomics.api._sweep._provider_for",
+        lambda name, mdl, host=None: SimpleNamespace(name=name, default_model=mdl),
+    )
+
+    async def fake_cal(*_a: object, **_kw: object) -> dict[str, object]:
+        return {"status": "calibrated"}
+
+    monkeypatch.setattr("atomics.api._sweep._judge_calibration_async", fake_cal)
+    monkeypatch.setattr("atomics.eval.toolcall.runner.run_toolcall_suite", fake_tc)
+
+    out = await run_sweep_from_request(
+        SweepRequest(
+            provider="ollama",
+            models=["gemma3:4b", "weaker:7b"],
+            suites=["toolcall"],
+            channel="prose",
+            judge_model="judge-m",
+            budget_usd=1.0,
+        )
+    )
+    assert out["channel"] == "prose"
+    assert out["judge_provider"] == "ollama"
+    assert set(out["judge_calibrations"]) == {"resistance"}
+    jobs = {j["model"]: j for j in out["jobs"]}
+    assert jobs["gemma3:4b"]["ok"] is True
+    assert jobs["gemma3:4b"]["headline"] == 1.0
+    assert jobs["gemma3:4b"]["vs_best"] == "best"
+    assert jobs["weaker:7b"]["headline"] == 0.0
+    assert jobs["weaker:7b"]["vs_best"] == "behind"
+
+    seen_http: list[dict[str, object]] = []
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        seen_http.append(json.loads(req.content.decode("utf-8")))
+        return httpx.Response(
+            202,
+            json={"job_id": "j-prose", "status": "queued", "kind": "sweep", "created_at": "now"},
+        )
+
+    with AtomicsApiClient(
+        "http://127.0.0.1:8420",
+        api_key="k",
+        transport=httpx.MockTransport(handler),
+    ) as api_client:
+        mcp = build_server(api_client)
+        await mcp.call_tool(
+            "submit_sweep",
+            {
+                "provider": "ollama",
+                "models": ["gemma3:4b"],
+                "suites": ["toolcall"],
+                "channel": "prose",
+                "budget_usd": 1.0,
+            },
+        )
+        r = handle_line(
+            "submit_sweep --provider ollama --models gemma3:4b --suites toolcall "
+            "--channel prose --budget_usd 1",
+            session=Session(),
+            client=api_client,
+        )
+        assert r.stderr == "", r.stderr
+    assert len(seen_http) == 2
+    assert all(body.get("channel") == "prose" for body in seen_http)

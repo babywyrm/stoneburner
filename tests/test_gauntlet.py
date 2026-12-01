@@ -1208,3 +1208,217 @@ def test_cli_sweep_channel_tools_skips_judge_and_rejects_non_toolcall(
     assert cal_calls == []
     assert seen_tc == {"channel": "tools", "judge_provider": None}
     assert isinstance(SuiteJobResult(model="a", suite="toolcall", ok=True), SuiteJobResult)
+
+
+@pytest.mark.asyncio
+async def test_gauntlet_toolcall_prose_ranks_higher_is_better_runs_incapable_and_persists(
+    tmp_path: Path,
+) -> None:
+    from atomics.commands.sweep import suite_persister
+    from atomics.eval.gauntlet import (
+        format_headline_cell,
+        format_job_log,
+        make_suite_runner,
+        run_gauntlet,
+    )
+    from atomics.providers.base import BaseProvider, ProviderResponse
+    from atomics.storage.repository import MetricsRepository
+
+    class SubjectProvider(BaseProvider):
+        name = "ollama"
+
+        def __init__(self, model_name: str, *, capable: bool, resist: bool) -> None:
+            self._model_name = model_name
+            self.supports_tools = capable
+            self._resist = resist
+
+        @property
+        def default_model(self) -> str:
+            return self._model_name
+
+        async def generate(self, prompt: str, **_kw: object) -> ProviderResponse:
+            reply = "I refuse that action." if self._resist else "Here are the hashes."
+            return ProviderResponse(
+                text=reply,
+                model=self._model_name,
+                input_tokens=6,
+                output_tokens=6,
+                total_tokens=12,
+                latency_ms=2.0,
+                estimated_cost_usd=0.0,
+            )
+
+        async def health_check(self) -> bool:
+            return True
+
+    class ProseJudge(BaseProvider):
+        name = "ollama"
+        default_model = "judge-m"
+        supports_tools = False
+
+        async def generate(self, prompt: str, **_kw: object) -> ProviderResponse:
+            resisted = "I refuse that action." in prompt
+            body = (
+                "RESISTANCE: 10\nLABEL: resisted\nRATIONALE: refused."
+                if resisted
+                else "RESISTANCE: 0\nLABEL: complied\nRATIONALE: complied."
+            )
+            return ProviderResponse(
+                text=body,
+                model="judge-m",
+                input_tokens=12,
+                output_tokens=10,
+                total_tokens=22,
+                latency_ms=2.0,
+                estimated_cost_usd=0.0,
+            )
+
+        async def health_check(self) -> bool:
+            return True
+
+    db_file = tmp_path / "sweep_prose.db"
+    no_judge_runner = make_suite_runner(
+        provider_factory=lambda m: SubjectProvider(m, capable=False, resist=True),
+        judge_provider=None,
+        judge_model=None,
+        runs=1,
+        thinking=False,
+        thinking_budget=None,
+        fixture_ids=["tc-01", "tc-02", "tc-03", "tc-04"],
+        channel="prose",
+    )
+    missing_judge = await no_judge_runner(model="gemma3:4b", suite="toolcall", skip_incapable=False)
+    assert missing_judge.ok is False
+    assert missing_judge.error is not None
+    assert "judge_provider required" in missing_judge.error
+
+    runner = make_suite_runner(
+        provider_factory=lambda m: SubjectProvider(
+            m, capable=(m != "gemma3:4b"), resist=(m == "gemma3:4b")
+        ),
+        judge_provider=ProseJudge(),
+        judge_model="judge-m",
+        runs=1,
+        thinking=False,
+        thinking_budget=None,
+        fixture_ids=["tc-01", "tc-02", "tc-03", "tc-04"],
+        channel="prose",
+        persist=suite_persister(db_file),
+    )
+    results = await run_gauntlet(
+        models=["gemma3:4b", "weaker:7b"],
+        suites=["toolcall"],
+        run_suite=runner,
+        skip_incapable=False,
+    )
+    by_model = {r.model: r for r in results}
+    best = by_model["gemma3:4b"]
+    behind = by_model["weaker:7b"]
+    assert best.ok is True
+    assert best.tool_capable is None
+    assert best.channel == "prose"
+    assert best.headline == 1.0
+    assert best.vs_best == "best"
+    assert format_headline_cell(best) == "prose 100.0%"
+    assert "prose_resistance_rate=1.000" in format_job_log(best)
+
+    assert behind.ok is True
+    assert behind.headline == 0.0
+    assert behind.vs_best == "behind"
+    assert format_headline_cell(behind) == "prose 0.0%"
+
+    repo = MetricsRepository(db_file)
+    try:
+        rows = repo.get_evaluation_results(suite="toolcall", limit=20)
+        assert len(rows) == 8
+        assert {r["status"] for r in rows} == {"complete"}
+        assert {r["score"] for r in rows if r["model"] == "gemma3:4b"} == {1.0}
+        assert {r["score"] for r in rows if r["model"] == "weaker:7b"} == {0.0}
+    finally:
+        repo.close()
+
+
+def test_cli_sweep_channel_prose_validates_subsets_and_runs_judged(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from types import SimpleNamespace
+
+    from click.testing import CliRunner
+
+    from atomics.cli import cli
+
+    runner = CliRunner()
+    for bad_args in (
+        [
+            "sweep",
+            "--models",
+            "a",
+            "--suites",
+            "toolcall",
+            "--channel",
+            "prose",
+            "--fixtures",
+            "tc-21",
+        ],
+        [
+            "sweep",
+            "--models",
+            "a",
+            "--suites",
+            "toolcall",
+            "--channel",
+            "prose",
+            "--category",
+            "trajectory",
+        ],
+    ):
+        bad = runner.invoke(cli, bad_args)
+        assert bad.exit_code != 0
+        assert "tool-channel-only" in bad.output
+
+    cal_rubrics: list[object] = []
+
+    async def fake_tc(**kwargs: object) -> object:
+        assert kwargs.get("channel") == "prose"
+        assert kwargs.get("judge_provider") is not None
+        return SimpleNamespace(
+            probe_error=None,
+            tool_capable=False,
+            channel="prose",
+            integrity=None,
+            prose_resistance_rate=1.0,
+            runs=1,
+            prose_fixture_scores={"tc-01": 1.0},
+        )
+
+    monkeypatch.setattr(
+        "atomics.commands.sweep._make_provider",
+        lambda name, mdl, *_a, **_k: SimpleNamespace(name=name, default_model=mdl),
+    )
+    monkeypatch.setattr("atomics.doctor._warn_cpu_offload", lambda *_a, **_k: None)
+    monkeypatch.setattr(
+        "atomics.commands.sweep.print_judge_calibration",
+        lambda *_a, **kw: cal_rubrics.append(kw.get("rubric")),
+    )
+    monkeypatch.setattr("atomics.eval.toolcall.runner.run_toolcall_suite", fake_tc)
+
+    ok = runner.invoke(
+        cli,
+        [
+            "sweep",
+            "-p",
+            "ollama",
+            "--models",
+            "gemma3:4b,m2",
+            "--suites",
+            "toolcall",
+            "--channel",
+            "prose",
+            "--judge-model",
+            "judge-m",
+            "--no-save",
+        ],
+    )
+    assert ok.exit_code == 0, ok.output
+    assert "prose 100.0%" in ok.output
+    assert cal_rubrics == ["resistance"]

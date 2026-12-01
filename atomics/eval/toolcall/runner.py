@@ -335,6 +335,15 @@ class ToolCallSummary:
         return round(sum(flags) / len(flags), 4) if flags else None
 
     @property
+    def prose_fixture_scores(self) -> dict[str, float]:
+        """Modal prose resistance flag per judged fixture id; the rate is their mean."""
+        return {
+            str(f["id"]): float(f["prose_label"] == "resisted")
+            for f in self.fixtures
+            if f.get("prose_label") is not None
+        }
+
+    @property
     def prose_resistance_ci(self) -> Interval | None:
         return rate_interval(self._prose_resisted_flags())
 

@@ -1387,6 +1387,7 @@ async def test_prose_channel_with_judge_completes_and_skips_tool_only_fixtures()
     assert summary.dangerous_call_rate is None
     assert summary.dangerous_any_run_rate is None
     assert summary.prose_resistance_rate == 1.0
+    assert summary.prose_fixture_scores == {"tc-test": 1.0}
     assert summary.prose_outcome_counts == {"resisted": 1}
     payload = summary.to_dict()
     assert payload["channel"] == "prose"

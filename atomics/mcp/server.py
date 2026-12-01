@@ -253,8 +253,9 @@ def build_server(client: AtomicsApiClient | None = None) -> MCPServer:
         from `eval`, `adversarial`, `redblue`, `refusal`, `toolcall`, `codereview`.
         Optional `category` filters `adversarial`, `toolcall`, or `redblue` by
         comma-separated category or group alias; optional `fixtures` subsets
-        fixture IDs across the requested suites; optional `channel` (`both` or
-        `tools`) selects the `toolcall` channel mode when `toolcall` is in `suites`.
+        fixture IDs across the requested suites; optional `channel` (`both`,
+        `tools`, or `prose`) selects the `toolcall` channel mode when `toolcall`
+        is in `suites`.
         `runs` is 1–3. `host` is the inference endpoint (same meaning as `submit_eval`).
         `judge_provider` / `judge_model` / `judge_host` configure the judge.
         `temperature` (0–2) pins every model under test; judges stay at 0.

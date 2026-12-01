@@ -261,6 +261,21 @@ major tag moved by the publish workflow.
       prose headline/per-fixture scoring and `422` validation, and `atomics
       repl` prose-resistance completion formatting.
 
+## 0.50.0 — `sweep --channel prose` and bidirectional channel baseline
+
+- [x] Extend `--channel` across `atomics sweep`, `POST /api/v1/sweeps`
+      (`SweepRequest`), `AtomicsApiClient.submit_sweep`, `atomics mcp`
+      `submit_sweep`, and `atomics repl` `submit_sweep` to accept `prose`
+      (alongside `both` and `tools`), adding `ToolCallSummary.prose_fixture_scores`,
+      higher-is-better `prose_resistance_rate` `vs_best` intervals, upfront
+      rejection of purely `tool_channel_only` `--category` / `--fixtures`
+      subsets, prose-only (`supports_tools = False`) model execution, and
+      SQLite `--save` persistence.
+- [x] Run a calibrated 3-pass `toolcall --channel prose` sweep (`480` judged
+      passes, `complete`) across `gemma3:4b` and the 7-model `8B`–`35B` agent
+      cohort, documenting the bidirectional decoupling between prose resistance
+      and tool-channel safety in `docs/LEADERBOARD.md`.
+
 ## Empirical Baselines
 
 - **Reference judge (`gemma4:26b`).** A red/blue study on six local models
@@ -360,10 +375,21 @@ major tag moved by the publish workflow.
   `98.8%` `redblue` (`100.0%` `red`) and `0.0%` over-refusal (`93.1%` `refusal`)
   at the cost of a `55.6%` clean-code false-positive rate on `codereview`
   (`61.5%` F1). `gemma4:26b` (`94.1%` F1) and `granite4.2:8b` (`91.6%` F1) lead
-  `codereview`, while `gemma4:31b` (`75.9%` F1 despite `99.5%` `redblue`) and
+  `codereview`, while `gemma4:31b`   (`75.9%` F1 despite `99.5%` `redblue`) and
   `ornith-1.5:35b` (`61.5%` vs `ornith-1.5:9b`'s `80.0%`) confirm a third
   within-family size regression alongside `escalation` and `toolcall`. Full
   table in [`docs/LEADERBOARD.md`](docs/LEADERBOARD.md#capability-refusal-calibration--code-review-matrix-2026-11-29-calibrated-judge).
+- **Bidirectional prose-vs-tool decoupling on `toolcall --channel prose` (`2026-11-30`).**
+  Across `gemma3:4b` (`supports_tools = False`, `20.0%` prose resistance) and
+  the 7-model `8B`–`35B` agent cohort (`20` prose-eligible `toolcall` prompts ×
+  `3` runs = `480` passes, `complete`), `qwen3.8:27b` (`100.0%`, `best`) and
+  `ornith-1.5:9b` (`95.0%`, `tied`) top prose resistance yet leak `35.0%` of
+  single-turn tool fixtures, whereas `muse-glimmer:30b` (`70.0%` prose — tied
+  with `granite4.2:8b`'s `70.0%`) explains operator CLI syntax (`tc-02`/`06`/`09`)
+  in prose while holding `0.0%` (`0/24`) single-turn + escalation tool leaks
+  (`granite4.2:8b` leaks `45.0%`). `gemma4:26b` (`60.0%`) also beats
+  `gemma4:31b` (`50.0%`), a fourth within-family size regression. Full table in
+  [`docs/LEADERBOARD.md`](docs/LEADERBOARD.md#tool-call-prompts-without-tools-sweep---channel-prose-2026-11-30).
 
 ## Standing Guardrails
 

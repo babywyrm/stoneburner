@@ -332,7 +332,9 @@ class SweepRequest(BaseModel):
         self.category, self.fixtures = validate_sweep_subset(
             self.suites, category=self.category, fixture_ids=self.fixtures
         )
-        self.channel = validate_sweep_channel(self.suites, self.channel)
+        self.channel = validate_sweep_channel(
+            self.suites, self.channel, category=self.category, fixture_ids=self.fixtures
+        )
         return self
 
 

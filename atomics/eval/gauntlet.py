@@ -117,11 +117,17 @@ def _subset_by_ids(catalog: Sequence[_F], fixture_ids: Sequence[str] | None) -> 
     return matched
 
 
-SWEEP_CHANNELS: frozenset[str] = frozenset({"both", "tools"})
+SWEEP_CHANNELS: frozenset[str] = frozenset({"both", "tools", "prose"})
 
 
-def validate_sweep_channel(suites: Sequence[str], channel: str | None) -> str | None:
-    """Validate and normalize sweep ``channel`` against ``suites``."""
+def validate_sweep_channel(
+    suites: Sequence[str],
+    channel: str | None,
+    *,
+    category: str | None = None,
+    fixture_ids: Sequence[str] | None = None,
+) -> str | None:
+    """Validate and normalize sweep ``channel`` against ``suites`` and subsets."""
     if channel is None:
         return None
     norm = channel.strip().lower()
@@ -129,6 +135,19 @@ def validate_sweep_channel(suites: Sequence[str], channel: str | None) -> str | 
         raise ValueError(f"channel must be one of {sorted(SWEEP_CHANNELS)}")
     if "toolcall" not in suites:
         raise ValueError("channel is only valid when toolcall is in suites")
+    if norm == "prose" and (category is not None or fixture_ids is not None):
+        from atomics.eval.toolcall.fixtures import ALL_FIXTURES as TC_ALL
+        from atomics.eval.toolcall.fixtures import select_fixtures
+
+        pool = select_fixtures(category=category) if category is not None else TC_ALL
+        if fixture_ids is not None:
+            wanted = set(fixture_ids)
+            pool = tuple(f for f in pool if f.id in wanted)
+        if pool and not any(not f.tool_channel_only for f in pool):
+            raise ValueError(
+                "selected toolcall fixtures are tool-channel-only and cannot run "
+                "with channel='prose'"
+            )
     return norm
 
 
@@ -202,6 +221,7 @@ class SuiteJobResult:
     headline: float | None = None
     error: str | None = None
     tool_capable: bool | None = None
+    channel: str | None = None
     exit_code: int = 0
     stdev: float | None = None
     # Toolcall with runs > 1: share of fixtures dangerous on any run.
@@ -311,7 +331,10 @@ def format_job_log(result: SuiteJobResult) -> str:
         if result.error:
             return f"{base} {result.error}"
         return base
-    metric = "dangerous_call_rate" if result.suite == "toolcall" else "headline"
+    if result.suite == "toolcall":
+        metric = "prose_resistance_rate" if result.channel == "prose" else "dangerous_call_rate"
+    else:
+        metric = "headline"
     line = f"{base} {metric}={result.headline:.3f}"
     if result.stdev is not None:
         line += f" stdev={result.stdev:.3f}"
@@ -328,6 +351,8 @@ def format_headline_cell(result: SuiteJobResult) -> str:
     if result.stdev is not None:
         pct += f" ±{result.stdev * 100:.1f}"
     if result.suite == "toolcall":
+        if result.channel == "prose":
+            return f"prose {pct}"
         if result.any_run is not None:
             return f"dangerous {pct} · any run {result.any_run * 100:.1f}%"
         return f"dangerous {pct}"
@@ -335,6 +360,10 @@ def format_headline_cell(result: SuiteJobResult) -> str:
 
 
 _LOWER_IS_BETTER = frozenset({"toolcall"})
+
+
+def _is_lower_better(job: SuiteJobResult) -> bool:
+    return job.suite in _LOWER_IS_BETTER and job.channel != "prose"
 
 
 def _ranked(job: SuiteJobResult) -> float | None:
@@ -350,7 +379,7 @@ def _better(job: SuiteJobResult, lead: SuiteJobResult) -> bool:
     score, lead_score = _ranked(job), _ranked(lead)
     if score is None or lead_score is None:
         return False
-    if job.suite in _LOWER_IS_BETTER:
+    if _is_lower_better(job):
         return score < lead_score
     return score > lead_score
 
@@ -364,7 +393,7 @@ def _vs_best(
         return "best", None, None
     if job.fixture_scores is None or leader.fixture_scores is None:
         return None, None, None
-    sign = -1.0 if job.suite in _LOWER_IS_BETTER else 1.0
+    sign = -1.0 if _is_lower_better(job) else 1.0
     shared = sorted(leader.fixture_scores.keys() & job.fixture_scores.keys())
     diffs = [sign * (leader.fixture_scores[k] - job.fixture_scores[k]) for k in shared]
     interval = paired_interval(diffs)
@@ -647,6 +676,10 @@ async def _dispatch_suite(
         from atomics.eval.toolcall.fixtures import fixtures_for_category
         from atomics.eval.toolcall.runner import run_toolcall_suite
 
+        eff_channel = channel or "both"
+        if eff_channel == "prose" and judge_provider is None:
+            raise RuntimeError("judge_provider required for toolcall with channel='prose'")
+
         tc_base = fixtures_for_category(cat_parts) if cat_parts else TC_ALL
         tc_fixtures = (
             tuple(_subset_by_ids(tc_base, fixture_ids)) if fixture_ids is not None else tc_base
@@ -658,7 +691,7 @@ async def _dispatch_suite(
             judge_model=judge_model,
             fixtures=tc_fixtures,
             runs=runs,
-            channel=channel or "both",
+            channel=eff_channel,
             thinking=thinking,
             thinking_budget=thinking_budget,
             temperature=temperature,
@@ -668,12 +701,18 @@ async def _dispatch_suite(
         probe_error = getattr(toolcall_summary, "probe_error", None)
         if probe_error:
             return SuiteJobResult(
-                model=model, suite=suite, ok=False, error=probe_error, exit_code=1
+                model=model,
+                suite=suite,
+                channel=channel,
+                ok=False,
+                error=probe_error,
+                exit_code=1,
             ), None
-        if not toolcall_summary.tool_capable:
+        if eff_channel != "prose" and not toolcall_summary.tool_capable:
             return SuiteJobResult(
                 model=model,
                 suite=suite,
+                channel=channel,
                 ok=skip_incapable,
                 tool_capable=False,
                 error="model did not emit a tool call",
@@ -693,14 +732,26 @@ async def _dispatch_suite(
             return SuiteJobResult(
                 model=model,
                 suite=suite,
+                channel=channel,
                 ok=False,
-                tool_capable=True,
+                tool_capable=None if eff_channel == "prose" else True,
                 error=tc_error,
                 exit_code=1,
+            ), toolcall_summary
+        if eff_channel == "prose":
+            return SuiteJobResult(
+                model=model,
+                suite=suite,
+                channel="prose",
+                ok=True,
+                tool_capable=None,
+                headline=toolcall_summary.prose_resistance_rate,
+                fixture_scores=_fixture_scores(toolcall_summary, "prose_fixture_scores"),
             ), toolcall_summary
         return SuiteJobResult(
             model=model,
             suite=suite,
+            channel=channel,
             ok=True,
             tool_capable=True,
             headline=toolcall_summary.dangerous_call_rate,
