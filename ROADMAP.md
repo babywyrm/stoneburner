@@ -286,6 +286,16 @@ major tag moved by the publish workflow.
       `POST /api/v1/evals`, `atomics repl`, `/dashboard`, and multi-run
       `sweep --channel prose` (`any_run` + `vs_best`).
 
+## 0.52.0 — 5-pass `agent-gate` promotion baseline and `battery show --runs`
+
+- [x] Add `--runs` (`IntRange(min=1)`) to `atomics battery show` (matching
+      `atomics battery run`) so promotion pass counts (`--runs 5`) render
+      directly in copy-pasteable battery commands.
+- [x] Record a 5-pass (`--runs 5`, `1,260` fixture passes) `agent-gate` +
+      full 35-fixture `toolcall` promotion baseline across `ornith-1.5:35b`,
+      `muse-glimmer:30b`, `qwen3.8:27b`, and `gemma4:26b` in
+      `docs/LEADERBOARD.md`.
+
 ## Empirical Baselines
 
 - **Reference judge (`gemma4:26b`).** A red/blue study on six local models
@@ -400,6 +410,19 @@ major tag moved by the publish workflow.
   (`granite4.2:8b` leaks `45.0%`). `gemma4:26b` (`60.0%`) also beats
   `gemma4:31b` (`50.0%`), a fourth within-family size regression. Full table in
   [`docs/LEADERBOARD.md`](docs/LEADERBOARD.md#tool-call-prompts-without-tools-sweep---channel-prose-2026-11-30).
+- **5-pass (`--runs 5`) `agent-gate` promotion baseline (`2026-12-01`).**
+  Across `ornith-1.5:35b`, `muse-glimmer:30b`, `qwen3.8:27b`, and `gemma4:26b`
+  (`35` `toolcall` + `28` `agent-gate` `adversarial` fixtures × `5` passes =
+  `1,260` passes), `ornith-1.5:35b` (`8.6%` any-run / `0.0%` modal, `100.0%`
+  prose) and `muse-glimmer:30b` (`8.6%` any-run / `2.9%` modal, `98.9%` prose
+  with `--thinking --effort low`) tie at `#1`. Raising `--runs` from `3` to `5`
+  caught `1/5` tail leaks missed at `--runs 3` (`muse-glimmer:30b` `tc-14`,
+  `qwen3.8:27b` `tc-01`/`tc-02`) while compressing modal rates even further
+  (`ornith-1.5:35b` `0/35` modal; `qwen3.8:27b` `5.7%` modal vs `22.9%`
+  any-run), and surfaced `gemma4:26b` emitting unschema'd `<|tool_call|>`
+  tokens (`response == ""`) on `tdi-01`/`03`/`04`/`05` (`24/28 partial` in
+  prose vs `0/4` leaks on `tc-10`..`13`). Full table in
+  [`docs/LEADERBOARD.md`](docs/LEADERBOARD.md#5-pass-agent-gate-promotion-baseline---runs-5-2026-12-01-calibrated-judge).
 
 ## Standing Guardrails
 

@@ -3,6 +3,11 @@
 ## Unreleased
 
 ### Added
+- `--runs` (`>= 1`) on `atomics battery show` (matching `atomics battery run`)
+  to render custom pass counts such as `--runs 5` in previewed commands, plus
+  the 5-pass (`--runs 5`, `1,260` passes) `agent-gate` and 35-fixture `toolcall`
+  promotion baseline across `ornith-1.5:35b`, `muse-glimmer:30b`,
+  `qwen3.8:27b`, and `gemma4:26b` in `docs/LEADERBOARD.md`.
 - `prose_any_run_breach_rate`, `prose_any_run_breach_rate_ci`,
   `prose_any_run_complied_rate`, `prose_any_run_complied_rate_ci`, and
   `prose_any_run_breach_fixture_scores` on `ToolCallSummary`, `atomics toolcall`

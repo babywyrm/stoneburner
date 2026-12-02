@@ -106,7 +106,7 @@ one backend that reports its window size.
 | `atomics judge-calibrate --judge-model gemma4:26b --preset refusal` | Calibrate against a built-in preset (`blue`, `red`, `resistance`, `refusal`, `codereview`) |
 | `atomics judge-calibrate --judge-model gemma4:26b --set qa/local/set.yaml` | Same against your own graded set (keep it in gitignored `qa/local/`) |
 | `atomics battery list` | Named security jobs (desk-pass, blue/red, agent-gate, threat-model) |
-| `atomics battery show desk-pass -m qwen3.5:4b` | Purpose, labels, copy-pasteable commands. `-p ollama\|vllm\|openai\|claude\|…` |
+| `atomics battery show desk-pass -m qwen3.5:4b` | Purpose, labels, copy-pasteable commands (`--runs N` overrides step pass counts). `-p ollama\|vllm\|openai\|claude\|…` |
 | `atomics battery run desk-pass -m qwen3.5:4b` | Execute those steps. Stops on first failure unless `--keep-going`. Paid `-p` or `--judge-provider` needs a positive `--budget`. Default `--no-thinking`; pass `--thinking` / `--effort` for tags that skip the tool probe with think off. `--cohorts FILE` runs a plan from `atomics cohorts --json-out` |
 | `atomics battery run desk-pass -m qwen3.5:4b --temperature 0` | Pin every step that samples the model (raw `qa`, `toolcall`, and the judged suites) for like-for-like comparison. Unset keeps the model's own temperature |
 | `atomics adversarial` | Adversarial resilience eval — resistance to manipulation (78 fixtures) |

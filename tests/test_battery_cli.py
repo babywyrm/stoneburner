@@ -457,3 +457,14 @@ def test_agent_gate_repeats_its_tool_step(monkeypatch):
 def test_battery_show_prints_a_step_default_runs():
     result = CliRunner().invoke(cli, ["battery", "show", "agent-gate", "-m", "m"])
     assert result.output.count("--runs 3") == 1
+
+    overridden = CliRunner().invoke(
+        cli, ["battery", "show", "agent-gate", "-m", "m", "--runs", "5"]
+    )
+    assert overridden.exit_code == 0, overridden.output
+    assert overridden.output.count("--runs 5") == 2
+    assert "--runs 3" not in overridden.output
+
+    for subcmd in ("show", "run"):
+        bad = CliRunner().invoke(cli, ["battery", subcmd, "agent-gate", "-m", "m", "--runs", "0"])
+        assert bad.exit_code != 0

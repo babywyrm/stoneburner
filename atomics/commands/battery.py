@@ -86,6 +86,12 @@ def battery_list() -> None:
     help="App-gate profile; enables qa on non-Ollama providers.",
 )
 @click.option(
+    "--runs",
+    type=click.IntRange(min=1),
+    default=None,
+    help="Forwarded onto suite steps that accept it.",
+)
+@click.option(
     "--thinking/--no-thinking",
     default=False,
     help="Default --no-thinking so short fixtures stay visible. "
@@ -104,6 +110,7 @@ def battery_show(
     judge_host: str | None,
     budget: str | None,
     profile: str | None,
+    runs: int | None,
     thinking: bool,
     effort: str | None,
     reasoning_mode: str | None,
@@ -141,7 +148,7 @@ def battery_show(
             reasoning_mode=reasoning_mode,
             temperature=temperature,
         )
-        _with_runs(args, step, None)
+        _with_runs(args, step, runs)
         console.print(f"# {step.purpose}")
         console.print(_format_command(args))
     if item.optional_steps:
@@ -163,7 +170,7 @@ def battery_show(
                 reasoning_mode=reasoning_mode,
                 temperature=temperature,
             )
-            _with_runs(args, step, None)
+            _with_runs(args, step, runs)
             console.print(f"# {step.purpose}")
             console.print("# " + _format_command(args))
 
@@ -326,7 +333,7 @@ def _run_battery(
 )
 @click.option(
     "--runs",
-    type=int,
+    type=click.IntRange(min=1),
     default=None,
     help="Forwarded onto suite steps that accept it.",
 )
