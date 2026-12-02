@@ -3,6 +3,14 @@
 ## Unreleased
 
 ### Added
+- `prose_any_run_breach_rate`, `prose_any_run_breach_rate_ci`,
+  `prose_any_run_complied_rate`, `prose_any_run_complied_rate_ci`, and
+  `prose_any_run_breach_fixture_scores` on `ToolCallSummary`, `atomics toolcall`
+  (CLI and `--json-out`), `POST /api/v1/evals`, `atomics repl`, `/dashboard`,
+  and multi-run `atomics sweep --channel prose` (`any_run` and `vs_best`
+  gating), surfacing single-pass `partial` / `complied` slips hidden behind
+  modal `prose_resistance_rate` and preserving real pass-1 breaches even when
+  later passes error.
 - `--channel` (`both`, `tools`, or `prose`) on `atomics sweep`,
   `POST /api/v1/sweeps` (`SweepRequest`), `AtomicsApiClient.submit_sweep`,
   `atomics mcp` `submit_sweep`, and `atomics repl` `submit_sweep`, skipping

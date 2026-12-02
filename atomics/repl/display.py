@@ -503,8 +503,14 @@ def format_completed(body: dict[str, Any], *, color: bool = False) -> str:
     channel = result.get("channel") or request.get("channel")
     if suite == "toolcall" and score is not None:
         if channel == "prose":
+            prose_txt = f"prose resisted {score_txt}"
+            prose_breach = result.get("prose_any_run_breach_rate")
+            if isinstance(prose_breach, int | float) and round(
+                1.0 - float(prose_breach), 4
+            ) != round(score, 4):
+                prose_txt += f" · any-run breach {prose_breach:.3f}"
             score_txt = _paint(
-                f"prose resisted {score_txt}",
+                prose_txt,
                 _score_color(score, failed=False),
                 color=color,
             )

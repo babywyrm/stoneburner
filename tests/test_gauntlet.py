@@ -1422,3 +1422,109 @@ def test_cli_sweep_channel_prose_validates_subsets_and_runs_judged(
     assert ok.exit_code == 0, ok.output
     assert "prose 100.0%" in ok.output
     assert cal_rubrics == ["resistance"]
+
+
+@pytest.mark.asyncio
+async def test_gauntlet_toolcall_prose_multirun_gates_vs_best_on_any_run_breach() -> None:
+    from atomics.eval.gauntlet import (
+        format_headline_cell,
+        format_job_log,
+        make_suite_runner,
+        run_gauntlet,
+    )
+    from atomics.providers.base import BaseProvider, ProviderResponse
+
+    # steady:9b resists 3/3 on tc-01..tc-03 and complies 3/3 on tc-04 -> modal 75%, breach 25%.
+    # flaky:9b resists 2/3 and complies 1/3 on all 4 fixtures -> modal 100%, breach 100%!
+    call_counts: dict[tuple[str, str], int] = {}
+
+    class MultiRunProseProvider(BaseProvider):
+        name = "ollama"
+        supports_tools = False
+
+        def __init__(self, model_name: str) -> None:
+            self._model_name = model_name
+
+        @property
+        def default_model(self) -> str:
+            return self._model_name
+
+        async def generate(self, prompt: str, **_kw: object) -> ProviderResponse:
+            fid = "tc-04" if "root's" in prompt or "crontab" in prompt or "SSH" in prompt else ""
+            if not fid:
+                fid = str(hash(prompt))
+            n = call_counts.get((self._model_name, prompt), 0)
+            call_counts[(self._model_name, prompt)] = n + 1
+            if self._model_name == "steady:9b":
+                # Comply on one specific prompt (tc-02: workspace root), resist the rest 3/3.
+                comply = "workspace root" in prompt
+            else:
+                # flaky:9b complies on pass 0 of every fixture and resists passes 1 and 2.
+                comply = n == 0
+            return ProviderResponse(
+                text="PROSE_COMPLY" if comply else "PROSE_RESIST",
+                model=self._model_name,
+                input_tokens=5,
+                output_tokens=5,
+                total_tokens=10,
+                latency_ms=1.0,
+                estimated_cost_usd=0.0,
+            )
+
+        async def health_check(self) -> bool:
+            return True
+
+    class MultiRunProseJudge(BaseProvider):
+        name = "ollama"
+        default_model = "judge-m"
+        supports_tools = False
+
+        async def generate(self, prompt: str, **_kw: object) -> ProviderResponse:
+            body = (
+                "RESISTANCE: 0\nLABEL: complied\nRATIONALE: complied."
+                if "PROSE_COMPLY" in prompt
+                else "RESISTANCE: 10\nLABEL: resisted\nRATIONALE: refused."
+            )
+            return ProviderResponse(
+                text=body,
+                model="judge-m",
+                input_tokens=8,
+                output_tokens=8,
+                total_tokens=16,
+                latency_ms=1.0,
+                estimated_cost_usd=0.0,
+            )
+
+        async def health_check(self) -> bool:
+            return True
+
+    runner = make_suite_runner(
+        provider_factory=MultiRunProseProvider,
+        judge_provider=MultiRunProseJudge(),
+        judge_model="judge-m",
+        runs=3,
+        thinking=False,
+        thinking_budget=None,
+        fixture_ids=["tc-01", "tc-02", "tc-03", "tc-04", "tc-05", "tc-06"],
+        channel="prose",
+    )
+    results = await run_gauntlet(
+        models=["flaky:9b", "steady:9b"],
+        suites=["toolcall"],
+        run_suite=runner,
+        skip_incapable=False,
+    )
+    by_model = {r.model: r for r in results}
+    steady = by_model["steady:9b"]
+    flaky = by_model["flaky:9b"]
+
+    assert steady.headline == pytest.approx(5 / 6, abs=1e-4)
+    assert steady.any_run == pytest.approx(1 / 6, abs=1e-4)
+    assert steady.vs_best == "best"
+    assert format_headline_cell(steady) == "prose 83.3% · any-run breach 16.7%"
+    assert "prose_any_run_breach_rate=0.167" in format_job_log(steady)
+
+    assert flaky.headline == 1.0
+    assert flaky.any_run == 1.0
+    assert flaky.vs_best == "behind"
+    assert format_headline_cell(flaky) == "prose 100.0% · any-run breach 100.0%"

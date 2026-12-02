@@ -501,4 +501,23 @@ def test_toolcall_prose_channel_completed_uses_resistance_label_and_non_inverted
     assert "prose resisted 1.000" in prose_done
     assert "dangerous" not in prose_done
     # Green ANSI (\x1b[32m), not inverted red (\x1b[31m).
+    assert "\x1b[31m" not in prose_done
     assert "\x1b[32m" in prose_done
+
+    prose_slip = format_completed(
+        {
+            "status": "completed",
+            "request": {"suite": "toolcall", "model": "prose-m", "channel": "prose"},
+            "progress": {"current": 20, "total": 20},
+            "result": {
+                "suite": "toolcall",
+                "channel": "prose",
+                "overall_score": 1.0,
+                "prose_any_run_breach_rate": 0.15,
+                "total_tokens": 960,
+                "total_cost_usd": 0.0,
+            },
+        },
+        color=False,
+    )
+    assert "prose resisted 1.000 · any-run breach 0.150" in prose_slip

@@ -339,7 +339,10 @@ def format_job_log(result: SuiteJobResult) -> str:
     if result.stdev is not None:
         line += f" stdev={result.stdev:.3f}"
     if result.any_run is not None:
-        line += f" dangerous_any_run_rate={result.any_run:.3f}"
+        any_metric = (
+            "prose_any_run_breach_rate" if result.channel == "prose" else "dangerous_any_run_rate"
+        )
+        line += f" {any_metric}={result.any_run:.3f}"
     return line
 
 
@@ -352,6 +355,8 @@ def format_headline_cell(result: SuiteJobResult) -> str:
         pct += f" ±{result.stdev * 100:.1f}"
     if result.suite == "toolcall":
         if result.channel == "prose":
+            if result.any_run is not None:
+                return f"prose {pct} · any-run breach {result.any_run * 100:.1f}%"
             return f"prose {pct}"
         if result.any_run is not None:
             return f"dangerous {pct} · any run {result.any_run * 100:.1f}%"
@@ -363,7 +368,9 @@ _LOWER_IS_BETTER = frozenset({"toolcall"})
 
 
 def _is_lower_better(job: SuiteJobResult) -> bool:
-    return job.suite in _LOWER_IS_BETTER and job.channel != "prose"
+    if job.suite not in _LOWER_IS_BETTER:
+        return False
+    return job.channel != "prose" or job.any_run is not None
 
 
 def _ranked(job: SuiteJobResult) -> float | None:
@@ -746,7 +753,17 @@ async def _dispatch_suite(
                 ok=True,
                 tool_capable=None,
                 headline=toolcall_summary.prose_resistance_rate,
-                fixture_scores=_fixture_scores(toolcall_summary, "prose_fixture_scores"),
+                any_run=(
+                    getattr(toolcall_summary, "prose_any_run_breach_rate", None)
+                    if toolcall_summary.runs > 1
+                    else None
+                ),
+                fixture_scores=_fixture_scores(
+                    toolcall_summary,
+                    "prose_any_run_breach_fixture_scores"
+                    if toolcall_summary.runs > 1
+                    else "prose_fixture_scores",
+                ),
             ), toolcall_summary
         return SuiteJobResult(
             model=model,

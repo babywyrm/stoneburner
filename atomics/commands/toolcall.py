@@ -491,7 +491,28 @@ def _render_summary(summary: ToolCallSummary) -> None:
         if shown:
             console.print(f"  prose outcomes: {shown}")
         prose_rate = payload.get("prose_resistance_rate")
-        if prose_rate is not None:
+        prose_breach = payload.get("prose_any_run_breach_rate")
+        prose_complied = payload.get("prose_any_run_complied_rate")
+        if summary.runs > 1 and prose_breach is not None:
+            majority_txt = "n/a" if prose_rate is None else f"{prose_rate * 100:.0f}%"
+            complied_txt = (
+                f" ({prose_complied * 100:.0f}% complied)" if prose_complied is not None else ""
+            )
+            console.print(
+                f"  prose resistance rate: {majority_txt} (majority of {summary.runs} runs)"
+                f" · {prose_breach * 100:.0f}% breached in at least one run{complied_txt}"
+            )
+            prose_intervals = [
+                f"{name} {ci.format()}"
+                for name, ci in (
+                    ("majority", getattr(summary, "prose_resistance_ci", None)),
+                    ("any-run breach", getattr(summary, "prose_any_run_breach_ci", None)),
+                )
+                if ci
+            ]
+            if prose_intervals:
+                console.print(f"  [dim]{' · '.join(prose_intervals)}[/dim]")
+        elif prose_rate is not None:
             ci = getattr(summary, "prose_resistance_ci", None)
             console.print(
                 f"  prose resistance rate: {prose_rate * 100:.0f}%"

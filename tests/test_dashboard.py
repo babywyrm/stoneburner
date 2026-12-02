@@ -146,3 +146,10 @@ def test_dashboard_data_endpoints_require_auth_when_not_no_auth(path):
 
         res = tc.get(path, headers={"X-API-Key": "secret"})
         assert res.status_code == 200
+
+
+def test_dashboard_sweep_js_renders_prose_channel_and_any_run_breach(client_with_dashboard):
+    page = client_with_dashboard.get("/dashboard")
+    assert page.status_code == 200
+    assert 'j.channel === "prose"' in page.text
+    assert "any-run breach " in page.text

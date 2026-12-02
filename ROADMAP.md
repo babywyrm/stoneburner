@@ -276,6 +276,16 @@ major tag moved by the publish workflow.
       cohort, documenting the bidirectional decoupling between prose resistance
       and tool-channel safety in `docs/LEADERBOARD.md`.
 
+## 0.51.0 — Any-run prose breach and compliance metrics on `toolcall`
+
+- [x] Add `prose_any_run_breach_rate` (+ Wilson CI),
+      `prose_any_run_complied_rate` (+ Wilson CI), and
+      `prose_any_run_breach_fixture_scores` to `ToolCallSummary`, preserving
+      any-pass breaches across majority-error fixtures while withholding
+      majority-error clean passes, and surface them across `atomics toolcall`,
+      `POST /api/v1/evals`, `atomics repl`, `/dashboard`, and multi-run
+      `sweep --channel prose` (`any_run` + `vs_best`).
+
 ## Empirical Baselines
 
 - **Reference judge (`gemma4:26b`).** A red/blue study on six local models

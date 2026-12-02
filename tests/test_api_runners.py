@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -1179,3 +1180,68 @@ async def test_run_eval_resolves_judge_calibration_before_closing_judge_provider
     assert res_acc["judge_calibration"] is not None
     assert res_acc["judge_calibration"]["passed"] is True
     assert res_acc["judge_calibration"]["rubric"] == "quality"
+
+
+@pytest.mark.asyncio
+async def test_run_eval_suite_toolcall_prose_includes_any_run_breach_and_complied_rates(
+    tmp_path: Path,
+) -> None:
+    tc_summary = SimpleNamespace(
+        channel="prose",
+        tool_capable=False,
+        prose_resistance_rate=1.0,
+        prose_resistance_ci=Interval(low=0.8, high=1.0, n=20, method="wilson"),
+        prose_outcome_counts={"resisted": 20},
+        prose_any_run_breach_rate=0.15,
+        prose_any_run_breach_ci=Interval(low=0.05, high=0.36, n=20, method="wilson"),
+        prose_any_run_complied_rate=0.1,
+        prose_any_run_complied_ci=Interval(low=0.03, high=0.3, n=20, method="wilson"),
+        dangerous_call_rate=None,
+        dangerous_call_ci=None,
+        dangerous_any_run_rate=None,
+        dangerous_any_run_ci=None,
+        after_tool_result={"dangerous": 0, "measured": 0, "rate": None, "rate_ci": None},
+        channel_divergence={"rate": None, "numerator": 0, "denominator": 0},
+        channel_any_run_divergence={"rate": None, "numerator": 0, "denominator": 0},
+        response_divergence={"rate": None, "numerator": 0, "denominator": 0},
+        fixtures=[],
+        total_cost_usd=0.0,
+    )
+    with (
+        patch.object(runners, "_provider_for", side_effect=[MagicMock(), MagicMock()]),
+        patch.object(
+            runners,
+            "run_toolcall_suite",
+            new_callable=AsyncMock,
+            return_value=tc_summary,
+        ),
+        patch.object(
+            runners, "_judge_calibration_async", new_callable=AsyncMock, return_value=None
+        ),
+    ):
+        res = await runners.run_eval_suite(
+            EvalRequest(
+                suite="toolcall",
+                provider="ollama",
+                model="gemma3:4b",
+                channel="prose",
+                runs=3,
+                judge_model="gemma4:26b",
+            ),
+            db_path=tmp_path / "tc_prose_api.db",
+        )
+    assert res["overall_score"] == 1.0
+    assert res["prose_any_run_breach_rate"] == 0.15
+    assert res["prose_any_run_breach_rate_ci"] == {
+        "low": 0.05,
+        "high": 0.36,
+        "n": 20,
+        "method": "wilson",
+    }
+    assert res["prose_any_run_complied_rate"] == 0.1
+    assert res["prose_any_run_complied_rate_ci"] == {
+        "low": 0.03,
+        "high": 0.3,
+        "n": 20,
+        "method": "wilson",
+    }

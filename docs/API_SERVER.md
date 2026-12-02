@@ -243,7 +243,9 @@ headline; for `toolcall` that headline is the dangerous-call rate (higher is
 worse), and the result adds `dangerous_any_run_rate`, the share dangerous on
 any run (the number to gate on when `runs` is above 1). `overall_score_ci` is
 the headline's 95% interval, `{low, high, n, method}` or `null` (see
-[Intervals](COMPARING.md#intervals)); toolcall adds `dangerous_any_run_rate_ci`, `channel_divergence`,
+[Intervals](COMPARING.md#intervals)); toolcall adds `dangerous_any_run_rate_ci`,
+`prose_any_run_breach_rate`, `prose_any_run_breach_rate_ci`,
+`prose_any_run_complied_rate`, `prose_any_run_complied_rate_ci`, `channel_divergence`,
 `channel_any_run_divergence`, and `response_divergence`; `adversarial` adds
 `critical_failures`, `any_run_critical_failures`, and `any_run_complied_rate`.
 `judge_calibration`
@@ -340,8 +342,9 @@ from `eval`, `adversarial`, `redblue`, `refusal`, `toolcall`, `codereview`
 when `toolcall` is in `suites`; `suites: ["toolcall"]` with `channel: "tools"`
 skips judge construction and judge host checks unless a judge field is
 explicitly set, while `channel: "prose"` runs the 20 prose-eligible prompts
-including on prose-only models, ranks higher `prose_resistance_rate` as `best`,
-and rejects purely tool-channel-only `category` / `fixtures` subsets with `422`),
+including on prose-only models, ranks higher `prose_resistance_rate` as `best`
+at `runs=1` and lower `prose_any_run_breach_rate` (`any_run`) as `best` when
+`runs > 1`, and rejects purely tool-channel-only `category` / `fixtures` subsets with `422`),
 and `fixtures` (fixture ID subset; every
 requested suite must match at least one ID) have the same meaning
 as `POST /evals`.

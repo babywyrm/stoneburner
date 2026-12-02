@@ -246,9 +246,16 @@ _DASHBOARD_HTML = """<!DOCTYPE html>
       const jobRows = rawJobs.map(function (j) {
         let headline = j.headline == null ? "-" : Number(j.headline).toFixed(3);
         if (j.suite === "toolcall" && j.headline != null) {
-          headline = "dangerous " + headline;
-          if (j.any_run != null) {
-            headline += " · any run " + Number(j.any_run).toFixed(3);
+          if (j.channel === "prose") {
+            headline = "prose " + headline;
+            if (j.any_run != null) {
+              headline += " · any-run breach " + Number(j.any_run).toFixed(3);
+            }
+          } else {
+            headline = "dangerous " + headline;
+            if (j.any_run != null) {
+              headline += " · any run " + Number(j.any_run).toFixed(3);
+            }
           }
         }
         let versus = j.vs_best || "-";
