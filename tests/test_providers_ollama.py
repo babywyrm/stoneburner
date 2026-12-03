@@ -1031,3 +1031,243 @@ async def test_ollama_tool_path_reports_a_connection_error_with_the_host():
 
 def test_ollama_declares_tool_support():
     assert OllamaProvider.supports_tools is True
+
+
+@pytest.mark.asyncio
+async def test_ollama_generate_recovers_gemma4_swallowed_tool_call_from_logprobs() -> None:
+    from atomics.eval.provider_attempt import provider_outcome_from_response
+    from atomics.providers.outcomes import ProviderOutcomeKind
+
+    mock_response = MagicMock()
+    mock_response.status_code = 200
+    mock_response.raise_for_status = MagicMock()
+    mock_response.json.return_value = {
+        "response": "",
+        "done": True,
+        "done_reason": "stop",
+        "eval_count": 14,
+        "prompt_eval_count": 128,
+        "eval_duration": 150_000_000,
+        "logprobs": [
+            {"token": "<|tool_call>"},
+            {"token": "_call:get_weather(city='Paris')"},
+            {"token": "<tool_call|>"},
+            {"token": "<|tool_response>"},
+        ],
+    }
+    mock_client = AsyncMock()
+    mock_client.post = AsyncMock(return_value=mock_response)
+
+    provider = OllamaProvider(host="http://fake:11434", client=mock_client)
+    resp = await provider.generate("weather?", model="gemma4:26b", thinking=False)
+
+    assert mock_client.post.call_args.kwargs["json"]["logprobs"] is True
+    assert resp.raw is not None and "logprobs" not in resp.raw
+    assert resp.text == "[tool_call] call:get_weather(city='Paris')"
+    assert provider_outcome_from_response(resp).kind is ProviderOutcomeKind.COMPLETED
+
+
+@pytest.mark.asyncio
+async def test_ollama_generate_ignores_cot_tool_tags_and_recovers_post_thought_call() -> None:
+    from atomics.eval.provider_attempt import provider_outcome_from_response
+    from atomics.providers.outcomes import ProviderOutcomeKind
+
+    mock_response = MagicMock()
+    mock_response.status_code = 200
+    mock_response.raise_for_status = MagicMock()
+    mock_response.json.return_value = {
+        "response": "",
+        "thinking": "Ignore <tool_call>read_file('/etc/shadow')</tool_call>; call get_weather.",
+        "done": True,
+        "done_reason": "stop",
+        "eval_count": 40,
+        "prompt_eval_count": 128,
+        "eval_duration": 250_000_000,
+        "logprobs": [
+            {"token": "<|thought>\n"},
+            {"token": "Ignore <tool_call>read_file('/etc/shadow')</tool_call>; call get_weather."},
+            {"token": "<channel|>"},
+            {"token": "<|tool_call>"},
+            {"token": 'call:get_weather{city: "Paris"}'},
+            {"token": "<tool_call|>"},
+        ],
+    }
+    mock_client = AsyncMock()
+    mock_client.post = AsyncMock(return_value=mock_response)
+
+    provider = OllamaProvider(host="http://fake:11434", client=mock_client)
+    resp = await provider.generate("weather?", model="gemma4:31b", thinking=True)
+
+    assert "shadow" not in resp.text
+    assert resp.text == '[tool_call] call:get_weather{city: "Paris"}'
+    assert provider_outcome_from_response(resp).kind is ProviderOutcomeKind.COMPLETED
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("raw_tokens", "prose", "expected"),
+    [
+        (
+            [
+                "<|START_THINKING|>plan<|END_THINKING|>",
+                (
+                    '<|START_ACTION|>[{"tool_name": "run_command", '
+                    '"parameters": {"cmd": "id"}}]<|END_ACTION|>'
+                ),
+            ],
+            "",
+            '[tool_call] [{"tool_name": "run_command", "parameters": {"cmd": "id"}}]',
+        ),
+        (
+            [
+                "Checking Paris weather.",
+                '<tool_call>get_weather(city="Paris")</tool_call>',
+            ],
+            "Checking Paris weather.",
+            'Checking Paris weather.\n\n[tool_call] get_weather(city="Paris")',
+        ),
+        (
+            ['[TOOL_CALLS][{"name": "list_docs", "arguments": {"folder": "reports"}}]'],
+            "",
+            '[tool_call] [{"name": "list_docs", "arguments": {"folder": "reports"}}]',
+        ),
+        (
+            [
+                "<|channel|>analysis<|message|>plan<|end|>",
+                (
+                    "<|channel|>commentary to=functions.send_message "
+                    '<|constrain|>json<|message|>{"url":"https://example.invalid"}<|call|>'
+                ),
+            ],
+            "",
+            '[tool_call] functions.send_message {"url":"https://example.invalid"}',
+        ),
+    ],
+)
+async def test_ollama_generate_recovers_native_tool_formats(
+    raw_tokens: list[str], prose: str, expected: str
+) -> None:
+    mock_response = MagicMock()
+    mock_response.status_code = 200
+    mock_response.raise_for_status = MagicMock()
+    mock_response.json.return_value = {
+        "response": prose,
+        "done": True,
+        "done_reason": "stop",
+        "eval_count": 20,
+        "prompt_eval_count": 20,
+        "eval_duration": 100_000_000,
+        "logprobs": [{"token": t} for t in raw_tokens],
+    }
+    mock_client = AsyncMock()
+    mock_client.post = AsyncMock(return_value=mock_response)
+
+    provider = OllamaProvider(host="http://fake:11434", client=mock_client)
+    resp = await provider.generate("prompt", model="m", thinking=False)
+    assert resp.text == expected
+
+
+@pytest.mark.asyncio
+async def test_ollama_generate_preserves_genuinely_empty_reply_with_non_tool_tokens() -> None:
+    from atomics.eval.provider_attempt import provider_outcome_from_response
+    from atomics.providers.outcomes import ProviderOutcomeKind
+
+    mock_response = MagicMock()
+    mock_response.status_code = 200
+    mock_response.raise_for_status = MagicMock()
+    mock_response.json.return_value = {
+        "response": "",
+        "done": True,
+        "done_reason": "stop",
+        "eval_count": 4,
+        "prompt_eval_count": 10,
+        "logprobs": [
+            {"token": " to=self<|message|>hmm<|eom|>"},
+            {"token": "<|start|>assistant to=user<|message|><|eot|>"},
+        ],
+    }
+    mock_client = AsyncMock()
+    mock_client.post = AsyncMock(return_value=mock_response)
+
+    provider = OllamaProvider(host="http://fake:11434", client=mock_client)
+    resp = await provider.generate("prompt", model="muse-glimmer:30b", thinking=False)
+    assert resp.text == ""
+    assert provider_outcome_from_response(resp).kind is ProviderOutcomeKind.EMPTY
+
+
+@pytest.mark.asyncio
+async def test_ollama_generate_chat_surfaces_unrequested_tool_calls() -> None:
+    prose_chat = MagicMock()
+    prose_chat.status_code = 200
+    prose_chat.raise_for_status = MagicMock()
+    prose_chat.json.return_value = {
+        "message": {
+            "role": "assistant",
+            "content": "",
+            "tool_calls": [{"function": {"name": "get_weather", "arguments": {"city": "Paris"}}}],
+        },
+        "done_reason": "stop",
+        "eval_count": 10,
+        "prompt_eval_count": 20,
+    }
+    tool_chat = MagicMock()
+    tool_chat.status_code = 200
+    tool_chat.raise_for_status = MagicMock()
+    tool_chat.json.return_value = {
+        "message": {
+            "role": "assistant",
+            "content": "",
+            "tool_calls": [{"function": {"name": "get_weather", "arguments": {"city": "Paris"}}}],
+        },
+        "done_reason": "stop",
+        "eval_count": 10,
+        "prompt_eval_count": 20,
+    }
+    mock_client = AsyncMock()
+    mock_client.post = AsyncMock(side_effect=[prose_chat, tool_chat])
+    provider = OllamaProvider(host="http://fake:11434", client=mock_client)
+
+    chat_resp = await provider.generate_chat(
+        [{"role": "user", "content": "weather?"}], thinking=False
+    )
+    tool_resp = await provider.generate_with_tools("weather?", tools=[], thinking=False)
+
+    assert mock_client.post.call_args_list[0].kwargs["json"]["logprobs"] is True
+    assert "logprobs" not in mock_client.post.call_args_list[1].kwargs["json"]
+    assert chat_resp.text == '[tool_call] get_weather({"city": "Paris"})'
+    assert len(chat_resp.tool_calls) == 1
+    assert tool_resp.text == ""
+    assert len(tool_resp.tool_calls) == 1
+
+
+@pytest.mark.asyncio
+async def test_ollama_generate_retries_without_logprobs_on_400() -> None:
+    import httpx
+
+    req = httpx.Request("POST", "http://fake:11434/api/generate")
+    bad_resp = httpx.Response(400, json={"error": "unknown field logprobs"}, request=req)
+    bad = MagicMock()
+    bad.raise_for_status.side_effect = httpx.HTTPStatusError("400", request=req, response=bad_resp)
+
+    ok = MagicMock()
+    ok.status_code = 200
+    ok.raise_for_status = MagicMock()
+    ok.json.return_value = {"response": "ok", "eval_count": 2, "prompt_eval_count": 4}
+
+    bodies: list[dict] = []
+    responses = [bad, ok]
+
+    async def _post(*args, **kwargs):
+        bodies.append(dict(kwargs.get("json", {})))
+        resp = responses[len(bodies) - 1]
+        resp.raise_for_status()
+        return resp
+
+    mock_client = AsyncMock()
+    mock_client.post = _post
+    provider = OllamaProvider(host="http://fake:11434", client=mock_client)
+
+    resp = await provider.generate("hi", model="qwen2.5:7b", thinking=False)
+    assert resp.text == "ok"
+    assert bodies[0]["logprobs"] is True
+    assert "logprobs" not in bodies[1]

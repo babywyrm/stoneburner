@@ -33,7 +33,7 @@ from atomics.providers.base import (
     compute_tps,
 )
 from atomics.providers.effort import apply_chat_effort, normalize_effort
-from atomics.providers.toolcalls import ToolStep
+from atomics.providers.toolcalls import ToolStep, append_unrequested_tool_calls
 
 
 class OpenAICompatibleTools:
@@ -270,7 +270,9 @@ class HostedChatProvider(OpenAICompatibleTools, BaseProvider):
 
         data = response.json()
         choice = data["choices"][0] if data.get("choices") else {}
-        text = choice.get("message", {}).get("content", "") or ""
+        message = choice.get("message") or {}
+        tool_calls = parse_openai_tool_calls(message)
+        text = append_unrequested_tool_calls(message.get("content") or "", tool_calls)
         usage = data.get("usage", {})
         inp = usage.get("prompt_tokens", 0)
         out = usage.get("completion_tokens", 0)
@@ -289,6 +291,8 @@ class HostedChatProvider(OpenAICompatibleTools, BaseProvider):
             tokens_per_second=tps,
             tps_basis="wall_clock",
             raw=data,
+            finish_reason=choice.get("finish_reason"),
+            tool_calls=tool_calls,
             effort=normalize_effort(effort),
             reasoning_request=reasoning_request,
         )

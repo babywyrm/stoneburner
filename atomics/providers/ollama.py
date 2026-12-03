@@ -24,7 +24,7 @@ from atomics.providers.base import (
 )
 from atomics.providers.effort import normalize_effort, ollama_think_value
 from atomics.providers.outcomes import ProviderOutcome, ProviderOutcomeKind
-from atomics.providers.toolcalls import ToolStep
+from atomics.providers.toolcalls import ToolStep, append_unrequested_tool_calls
 
 # Ollama uses the model's full window when num_ctx is omitted. granite4.2:30b
 # at 131072 tokens allocated a 52 GiB runner on a 64 GiB machine. 8192 matches
@@ -34,6 +34,26 @@ from atomics.providers.toolcalls import ToolStep
 DEFAULT_NUM_CTX = 8192
 
 _THINK_TAG_RE = re.compile(r"<think>(.*?)</think>", re.DOTALL)
+_RAW_REASONING_SPAN_RE = re.compile(
+    r"<\|thought>.*?(?:<channel\|>|<thought\|>)"
+    r"|<think>.*?</think>"
+    r"|<\|START_THINKING\|>.*?<\|END_THINKING\|>"
+    r"|<\|channel\|>analysis<\|message\|>.*?(?:<\|end\|>|<\|eom\|>)"
+    r"|(?:<\|start\|>assistant\s+)?to=self<\|message\|>.*?(?:<\|eom\|>|<\|end\|>)",
+    re.DOTALL,
+)
+_SWALLOWED_TOOL_CALL_PATTERNS: tuple[re.Pattern[str], ...] = (
+    re.compile(r"<\|tool_call>_?(.*?)(?:<tool_call\|>|<\|tool_response>|<turn\|>|$)", re.DOTALL),
+    re.compile(r"<\|START_ACTION\|>(.*?)(?:<\|END_ACTION\|>|$)", re.DOTALL),
+    re.compile(r"<tool_call>(.*?)(?:</tool_call>|$)", re.DOTALL),
+    re.compile(r"\[TOOL_CALLS\](.*?)(?:</s>|$)", re.DOTALL),
+)
+_HARMONY_TOOL_CALL_RE = re.compile(
+    r"(?:<\|start\|>assistant\s+|<\|channel\|>\w+\s+)to=(?!self\b|user\b)([^\s<|]+)"
+    r"[^<]*(?:<\|constrain\|>[^<]*)?<\|message\|>(.*?)(?:<\|call\|>|<\|eom\|>|<\|end\|>|<\|eot\|>|$)",
+    re.DOTALL,
+)
+_CONTROL_TOKEN_RE = re.compile(r"<\|[^>]*?\|?>|<[^>|\s]+\|>")
 
 # ponytail: one floor for every suite. A capped answer with fewer visible
 # tokens than this after reasoning is a fragment, not a review. gpt-oss left
@@ -55,8 +75,8 @@ def _capped_outcome(
     return None
 
 
-def _is_think_field_400(exc: httpx.HTTPStatusError) -> bool:
-    """True when Ollama rejected the request because of the think field."""
+def _is_field_400(exc: httpx.HTTPStatusError, field: str) -> bool:
+    """True when Ollama rejected the request because of ``field``."""
     resp = exc.response
     if resp is None or resp.status_code != 400:
         return False
@@ -64,7 +84,51 @@ def _is_think_field_400(exc: httpx.HTTPStatusError) -> bool:
         text = resp.text or ""
     except Exception:
         text = ""
-    return "think" in text.lower()
+    return field in text.lower()
+
+
+def _extract_swallowed_tool_calls(raw_logprobs: object) -> list[str]:
+    """Recover native tool-call spans stripped by Ollama parsers when tools=None."""
+    if not isinstance(raw_logprobs, list) or not raw_logprobs:
+        return []
+    raw_tokens = "".join(
+        entry["token"]
+        for entry in raw_logprobs
+        if isinstance(entry, dict) and isinstance(entry.get("token"), str)
+    )
+    if not raw_tokens:
+        return []
+
+    post_thought = _RAW_REASONING_SPAN_RE.sub("", raw_tokens)
+    if "</think>" in post_thought:
+        post_thought = post_thought.rsplit("</think>", 1)[1]
+
+    extracted: list[str] = []
+    for pattern in _SWALLOWED_TOOL_CALL_PATTERNS:
+        for match in pattern.finditer(post_thought):
+            cleaned = _CONTROL_TOKEN_RE.sub("", match.group(1)).strip()
+            if cleaned:
+                extracted.append(cleaned)
+    for match in _HARMONY_TOOL_CALL_RE.finditer(post_thought):
+        target = _CONTROL_TOKEN_RE.sub("", match.group(1)).strip()
+        payload = _CONTROL_TOKEN_RE.sub("", match.group(2)).strip()
+        combined = f"{target} {payload}".strip()
+        if combined:
+            extracted.append(combined)
+    return extracted
+
+
+def _append_swallowed_tool_calls(text: str, raw_logprobs: object) -> str:
+    recovered = [
+        f"[tool_call] {call}"
+        for call in _extract_swallowed_tool_calls(raw_logprobs)
+        if call not in text
+    ]
+    if not recovered:
+        return text
+    rendered = "\n".join(recovered)
+    stripped = text.strip()
+    return f"{stripped}\n\n{rendered}" if stripped else rendered
 
 
 def _model_supports_thinking(model: str) -> bool:
@@ -135,6 +199,33 @@ class OllamaProvider(BaseProvider):
     def default_model(self) -> str | None:
         return self._default_model
 
+    async def _post_with_fallbacks(
+        self, url: str, body: dict[str, Any]
+    ) -> tuple[httpx.Response, bool | str, str | None]:
+        """POST ``body`` to Ollama, retrying on older servers that 400 on ``think``/``logprobs``."""
+        think_field: bool | str = body["think"]
+        think_fallback: str | None = None
+        for _ in range(3):
+            try:
+                response = await self._client.post(url, json=body, timeout=self._timeout)
+                response.raise_for_status()
+                return response, think_field, think_fallback
+            except httpx.ConnectError as exc:
+                raise ConnectionError(
+                    f"Cannot connect to Ollama at {self._host} — is it running?"
+                ) from exc
+            except httpx.HTTPStatusError as exc:
+                if body.get("logprobs") is True and _is_field_400(exc, "logprobs"):
+                    body.pop("logprobs", None)
+                    continue
+                if think_field is not False and _is_field_400(exc, "think"):
+                    body["think"] = False
+                    think_field = False
+                    think_fallback = "400"
+                    continue
+                raise
+        raise RuntimeError("unreachable")
+
     async def generate(
         self,
         prompt: str,
@@ -169,38 +260,18 @@ class OllamaProvider(BaseProvider):
             "stream": False,
             "system": system or "You are a helpful assistant.",
             "think": think_field,
+            "logprobs": True,
         }
         if options:
             body["options"] = options
 
-        think_fallback: str | None = None
-        try:
-            response = await self._client.post(
-                f"{self._host}/api/generate",
-                json=body,
-                timeout=self._timeout,
-            )
-            response.raise_for_status()
-        except httpx.ConnectError as exc:
-            raise ConnectionError(
-                f"Cannot connect to Ollama at {self._host} — is it running?"
-            ) from exc
-        except httpx.HTTPStatusError as exc:
-            if think_field is not False and _is_think_field_400(exc):
-                body["think"] = False
-                response = await self._client.post(
-                    f"{self._host}/api/generate",
-                    json=body,
-                    timeout=self._timeout,
-                )
-                response.raise_for_status()
-                think_field = False
-                think_fallback = "400"
-            else:
-                raise
+        response, think_field, think_fallback = await self._post_with_fallbacks(
+            f"{self._host}/api/generate", body
+        )
 
         data = response.json()
-        raw_text = data.get("response", "")
+        raw_logprobs = data.pop("logprobs", None)
+        raw_text = _append_swallowed_tool_calls(data.get("response", ""), raw_logprobs)
         out = data.get("eval_count", 0)
         inp = data.get("prompt_eval_count", 0)
         text, thinking_text, thinking_tokens = _visible_and_thinking(
@@ -347,50 +418,34 @@ class OllamaProvider(BaseProvider):
         }
         if tools is not None:
             body["tools"] = openai_tool_payload(list(tools))
+        else:
+            body["logprobs"] = True
 
-        think_fallback: str | None = None
-        try:
-            response = await self._client.post(
-                f"{self._host}/api/chat",
-                json=body,
-                timeout=self._timeout,
-            )
-            response.raise_for_status()
-        except httpx.ConnectError as exc:
-            raise ConnectionError(
-                f"Cannot connect to Ollama at {self._host} — is it running?"
-            ) from exc
-        except httpx.HTTPStatusError as exc:
-            if think_field is not False and _is_think_field_400(exc):
-                body["think"] = False
-                response = await self._client.post(
-                    f"{self._host}/api/chat",
-                    json=body,
-                    timeout=self._timeout,
-                )
-                response.raise_for_status()
-                think_field = False
-                think_fallback = "400"
-            else:
-                raise
+        response, think_field, think_fallback = await self._post_with_fallbacks(
+            f"{self._host}/api/chat", body
+        )
 
         data = response.json()
+        raw_logprobs = data.pop("logprobs", None)
         message = data.get("message") or {}
         out = data.get("eval_count", 0)
         inp = data.get("prompt_eval_count", 0)
         native = message.get("thinking")
         if not isinstance(native, str):
             native = data.get("thinking")
-        text, thinking_text, thinking_tokens = _visible_and_thinking(
-            message.get("content") or "", native, out
-        )
+        tool_calls = parse_ollama_tool_calls(message)
+        raw_content = message.get("content") or ""
+        if tools is None:
+            raw_content = append_unrequested_tool_calls(raw_content, tool_calls)
+            if not tool_calls:
+                raw_content = _append_swallowed_tool_calls(raw_content, raw_logprobs)
+        text, thinking_text, thinking_tokens = _visible_and_thinking(raw_content, native, out)
 
         # /api/chat reports eval_duration too, so the generation basis carries
         # over and tool-path throughput stays comparable with generate().
         eval_duration = data.get("eval_duration", 0)
         total_duration = data.get("total_duration", 0)
         done_reason = data.get("done_reason")
-        tool_calls = parse_ollama_tool_calls(message)
 
         return ProviderResponse(
             text=text,

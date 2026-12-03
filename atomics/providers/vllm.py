@@ -19,8 +19,10 @@ import httpx
 
 from atomics.benchmark.model_classes import classify_model, supports_thinking
 from atomics.providers._openai_compat import OpenAICompatibleTools
+from atomics.providers._tool_dialects import parse_openai_tool_calls
 from atomics.providers.base import BaseProvider, ChatMessage, ProviderResponse, compute_tps
 from atomics.providers.effort import apply_chat_effort, normalize_effort, qwen_template_effort
+from atomics.providers.toolcalls import append_unrequested_tool_calls
 
 _THINKING_MODEL_PREFIXES: tuple[str, ...] = ("qwen3", "deepseek-r1")
 
@@ -238,7 +240,9 @@ class VllmProvider(OpenAICompatibleTools, BaseProvider):
 
         data = response.json()
         choice = data["choices"][0]
-        text = choice["message"]["content"] or ""
+        message = choice.get("message") or {}
+        tool_calls = parse_openai_tool_calls(message)
+        text = append_unrequested_tool_calls(message.get("content") or "", tool_calls)
         usage = data.get("usage", {})
 
         inp = usage.get("prompt_tokens", 0)
@@ -252,7 +256,7 @@ class VllmProvider(OpenAICompatibleTools, BaseProvider):
         thinking_text = ""
         thinking_tokens = 0
         if use_thinking and _model_supports_thinking(model):
-            thinking_text = _message_thinking_text(choice.get("message") or {})
+            thinking_text = _message_thinking_text(message)
             thinking_tokens = _usage_reasoning_tokens(usage, thinking_text, text, out)
 
         return ProviderResponse(
@@ -267,6 +271,8 @@ class VllmProvider(OpenAICompatibleTools, BaseProvider):
             thinking_tokens=thinking_tokens,
             thinking_text=thinking_text,
             raw=data,
+            finish_reason=choice.get("finish_reason"),
+            tool_calls=tool_calls,
             effort=normalize_effort(effort),
             reasoning_request=native or None,
         )

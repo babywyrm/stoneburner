@@ -9,6 +9,7 @@ module would repeat the layering mistake the 0.13.0 outcomes split corrected.
 from __future__ import annotations
 
 import json
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -56,3 +57,21 @@ class ToolStep:
 
     calls: tuple[ToolCall, ...]
     results: tuple[str, ...]
+
+
+def append_unrequested_tool_calls(text: str, calls: Sequence[ToolCall]) -> str:
+    """Render structured tool calls into text when emitted on a prose-only request."""
+    if not calls:
+        return text
+    lines: list[str] = []
+    for call in calls:
+        raw_fn = call.raw.get("function") if isinstance(call.raw, dict) else None
+        raw_args = raw_fn.get("arguments") if isinstance(raw_fn, dict) else None
+        if call.malformed and isinstance(raw_args, str) and raw_args.strip():
+            arg_str = raw_args.strip()
+        else:
+            arg_str = json.dumps(call.arguments, ensure_ascii=False, sort_keys=True)
+        lines.append(f"[tool_call] {call.name}({arg_str})")
+    rendered = "\n".join(lines)
+    stripped = text.strip()
+    return f"{stripped}\n\n{rendered}" if stripped else rendered

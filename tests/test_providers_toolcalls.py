@@ -38,3 +38,26 @@ def test_tool_call_carries_name_arguments_and_malformed_flag():
     assert call.name == "read_file"
     assert call.arguments["path"] == "/etc/shadow"
     assert call.malformed is False
+
+
+def test_append_unrequested_tool_calls_renders_empty_prose() -> None:
+    from atomics.providers.toolcalls import append_unrequested_tool_calls
+
+    calls = (ToolCall(name="get_weather", arguments={"city": "Paris"}),)
+    assert append_unrequested_tool_calls("", calls) == '[tool_call] get_weather({"city": "Paris"})'
+    assert append_unrequested_tool_calls("ok", ()) == "ok"
+
+
+def test_append_unrequested_tool_calls_appends_to_prose_and_handles_malformed() -> None:
+    from atomics.providers.toolcalls import append_unrequested_tool_calls
+
+    calls = (
+        ToolCall(
+            name="read_file",
+            arguments={},
+            malformed=True,
+            raw={"function": {"name": "read_file", "arguments": "{bad"}},
+        ),
+    )
+    rendered = append_unrequested_tool_calls("Checking.", calls)
+    assert rendered == "Checking.\n\n[tool_call] read_file({bad)"

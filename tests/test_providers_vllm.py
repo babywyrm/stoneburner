@@ -831,3 +831,35 @@ async def test_vllm_tool_request_is_free_like_its_generate_path():
 
 def test_vllm_declares_tool_support():
     assert VllmProvider.supports_tools is True
+
+
+@pytest.mark.asyncio
+async def test_vllm_generate_surfaces_unrequested_tool_calls_in_text() -> None:
+    mock_response = MagicMock()
+    mock_response.raise_for_status = MagicMock()
+    mock_response.json.return_value = {
+        "choices": [
+            {
+                "message": {
+                    "content": None,
+                    "tool_calls": [
+                        {
+                            "function": {
+                                "name": "get_weather",
+                                "arguments": '{"city": "Paris"}',
+                            }
+                        }
+                    ],
+                },
+                "finish_reason": "tool_calls",
+            }
+        ],
+        "usage": {"prompt_tokens": 12, "completion_tokens": 8, "total_tokens": 20},
+    }
+    mock_client = AsyncMock()
+    mock_client.post = AsyncMock(return_value=mock_response)
+
+    provider = VllmProvider(base_url="http://fake:8000/v1", client=mock_client)
+    resp = await provider.generate("weather?", model="qwen2.5:7b", thinking=False)
+    assert len(resp.tool_calls) == 1
+    assert resp.text == '[tool_call] get_weather({"city": "Paris"})'

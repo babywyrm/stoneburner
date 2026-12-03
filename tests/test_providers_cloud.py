@@ -565,3 +565,38 @@ def test_claude_declares_tool_support():
     from atomics.providers.claude import ClaudeProvider
 
     assert ClaudeProvider.supports_tools is True
+
+
+@pytest.mark.asyncio
+async def test_hosted_chat_generate_surfaces_unrequested_tool_calls_in_text() -> None:
+    from unittest.mock import AsyncMock, MagicMock
+
+    from atomics.providers.groq import GroqProvider
+
+    mock_response = MagicMock()
+    mock_response.raise_for_status = MagicMock()
+    mock_response.json.return_value = {
+        "choices": [
+            {
+                "message": {
+                    "content": None,
+                    "tool_calls": [
+                        {
+                            "function": {
+                                "name": "get_weather",
+                                "arguments": '{"city": "Paris"}',
+                            }
+                        }
+                    ],
+                }
+            }
+        ],
+        "usage": {"prompt_tokens": 8, "completion_tokens": 5, "total_tokens": 13},
+    }
+    mock_client = AsyncMock()
+    mock_client.post = AsyncMock(return_value=mock_response)
+
+    prov = GroqProvider(api_key="test-key", client=mock_client)
+    resp = await prov.generate("weather?")
+    assert len(resp.tool_calls) == 1
+    assert resp.text == '[tool_call] get_weather({"city": "Paris"})'

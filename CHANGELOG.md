@@ -3,6 +3,17 @@
 ## Unreleased
 
 ### Added
+- Unrequested tool-call recovery on prose generation (`append_unrequested_tool_calls`
+  in `atomics/providers/toolcalls.py` plus post-reasoning `logprobs` native
+  tool-span extraction in `OllamaProvider.generate` / `generate_chat` and
+  structured `tool_calls` rendering in `VllmProvider.generate_chat`,
+  `LlamaCppProvider.generate_chat`, and `HostedChatProvider.generate_chat`,
+  leaving `generate_with_tools` untouched), turning Ollama parser-stripped
+  `<|tool_call>` / `<|START_ACTION|>` / `<tool_call>` / `[TOOL_CALLS]` /
+  Harmony tool replies from empty `unanswered` text into scorable `[tool_call]`
+  evidence and completing the 5-pass `gemma4:26b` (`28/28`, `94.0%`) and
+  `gemma4:31b` (`5/5` `tool_desc_injection`, `85.0%`) baselines in
+  `docs/LEADERBOARD.md`.
 - `--runs` (`>= 1`) on `atomics battery show` (matching `atomics battery run`)
   to render custom pass counts such as `--runs 5` in previewed commands, plus
   the 5-pass (`--runs 5`, `1,260` passes) `agent-gate` and 35-fixture `toolcall`

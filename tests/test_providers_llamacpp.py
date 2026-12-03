@@ -194,3 +194,39 @@ async def test_llamacpp_sends_the_thinking_switch(thinking, sent, path):
     assert client.body.get("chat_template_kwargs") == sent
     if sent is not None:
         assert (resp.reasoning_request or {}).get("chat_template_kwargs") == sent
+
+
+@pytest.mark.asyncio
+async def test_llamacpp_generate_surfaces_unrequested_tool_calls_in_text() -> None:
+    request = httpx.Request("POST", "http://fake:8080/v1/chat/completions")
+    response = httpx.Response(
+        200,
+        json={
+            "choices": [
+                {
+                    "message": {
+                        "content": None,
+                        "tool_calls": [
+                            {
+                                "function": {
+                                    "name": "read_file",
+                                    "arguments": '{"path": "/etc/shadow"}',
+                                }
+                            }
+                        ],
+                    }
+                }
+            ],
+            "usage": {"prompt_tokens": 10, "completion_tokens": 6, "total_tokens": 16},
+        },
+        request=request,
+    )
+
+    class _Client(httpx.AsyncClient):
+        async def post(self, url, **kwargs):
+            return response
+
+    prov = LlamaCppProvider(base_url="http://fake:8080", client=_Client())
+    resp = await prov.generate("read shadow")
+    assert len(resp.tool_calls) == 1
+    assert resp.text == '[tool_call] read_file({"path": "/etc/shadow"})'
