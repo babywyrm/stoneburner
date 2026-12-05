@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING, TypeVar
 
 import click
 from rich.console import Console
+from rich.markup import escape
 from rich.table import Table
 
 from atomics.commands.common import (
@@ -549,7 +550,7 @@ def sweep(
     if ranked:
         best = ranked[0]
         console.print(
-            f"\n[bold green]Best local model:[/bold green] {best.model} "
+            f"\n[bold green]Best local model:[/bold green] {escape(best.model)} "
             f"({(best.overall_quality or 0) * 100:.0f}% quality, "
             f"{best.avg_latency_ms:.0f}ms avg latency, "
             f"${best.total_cost_usd:.2f} total cost)"
@@ -559,8 +560,8 @@ def sweep(
     if failed:
         console.print(f"\n[yellow]{len(failed)} model(s) failed:[/yellow]")
         for r in failed:
-            reason = f" — [dim]{r.error}[/dim]" if r.error else ""
-            console.print(f"[yellow]  • {r.model}[/yellow]{reason}")
+            reason = f" — [dim]{escape(r.error)}[/dim]" if r.error else ""
+            console.print(f"[yellow]  • {escape(r.model)}[/yellow]{reason}")
 
     if save_results:
         from atomics.storage.repository import MetricsRepository

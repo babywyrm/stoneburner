@@ -5,7 +5,9 @@ from __future__ import annotations
 import asyncio
 import base64
 import hashlib
+import hmac
 import logging
+import math
 import secrets
 import time
 import webbrowser
@@ -247,12 +249,20 @@ class OAuthPKCEAuth(AuthStrategy):
 
     def _parse_token_response(self, body: dict[str, object]) -> CachedTokens:
         raw_exp = body.get("expires_in", 3600)
-        expires_in = float(raw_exp) if isinstance(raw_exp, (int, float)) else 3600.0
+        if (
+            isinstance(raw_exp, int | float)
+            and not isinstance(raw_exp, bool)
+            and math.isfinite(raw_exp)
+        ):
+            expires_in = float(raw_exp)
+        else:
+            expires_in = 3600.0
+        expires_at = time.time() + expires_in if expires_in > 0 else 0.0
         return CachedTokens(
             access_token=str(body["access_token"]),
             refresh_token=str(body.get("refresh_token", "")),
             id_token=str(body.get("id_token", "")),
-            expires_at=time.time() + expires_in,
+            expires_at=expires_at,
             profile_name=self._profile.name,
         )
 
@@ -288,13 +298,24 @@ def _start_callback_server(
             error = qs.get("error", [""])[0]
 
             if error:
-                self._send_plain(400, f"Authorization error: {error}")
-                loop.call_soon_threadsafe(_resolve_error, RuntimeError(f"OAuth error: {error}"))
+                safe_err = (
+                    "".join(ch for ch in error[:200] if 32 <= ord(ch) < 127)
+                    or "authorization_failed"
+                )
+                self._send_plain(400, f"Authorization error: {safe_err}")
+                loop.call_soon_threadsafe(_resolve_error, RuntimeError(f"OAuth error: {safe_err}"))
                 return
 
-            if state != expected_state:
+            if not expected_state or not hmac.compare_digest(state, expected_state):
                 self._send_plain(400, "State mismatch")
                 loop.call_soon_threadsafe(_resolve_error, RuntimeError("OAuth state mismatch"))
+                return
+
+            if not code or any(ord(ch) <= 32 or ord(ch) == 127 for ch in code):
+                self._send_plain(400, "Missing or invalid authorization code")
+                loop.call_soon_threadsafe(
+                    _resolve_error, RuntimeError("OAuth callback missing authorization code")
+                )
                 return
 
             self.send_response(200)

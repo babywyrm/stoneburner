@@ -7,6 +7,7 @@ import sys
 
 import click
 from rich.console import Console
+from rich.markup import escape
 from rich.table import Table
 
 from atomics.commands.common import PROVIDER_CHOICES, _make_provider, run_async, setup_logging
@@ -149,7 +150,7 @@ def soak(
     try:
         duration_seconds = parse_duration(duration)
     except ValueError as exc:
-        console.print(f"[red]{exc}[/red]")
+        console.print(f"[red]{escape(str(exc))}[/red]")
         sys.exit(1)
 
     def _dur_label(secs: float) -> str:

@@ -1119,3 +1119,62 @@ async def test_oauth_device_code_flow_times_out(tmp_path: Path):
         pytest.raises(TimeoutError, match="timed out"),
     ):
         await dev_auth._device_code_flow()
+
+
+@pytest.mark.asyncio
+async def test_oauth_hardens_callback_error_empty_code_and_nonfinite_expiry(tmp_path: Path):
+    import asyncio
+    import urllib.error
+    import urllib.request
+
+    from atomics.auth.oauth import OAuthPKCEAuth, _start_callback_server
+    from atomics.auth.store import TokenStore
+
+    store_path = tmp_path / "corrupt.json"
+    store_path.write_text('["not-a-dict"]')
+    store = TokenStore(store_path)
+    assert store.load().access_token == ""
+
+    store_path.write_text('{"access_token": "tok", "expires_at": "NaN"}')
+    loaded = store.load()
+    assert loaded.expired is True
+
+    oauth = OAuthPKCEAuth(profile=_DEVICE_PROFILE, store=store)
+    parsed = oauth._parse_token_response({"access_token": "tok", "expires_in": float("nan")})
+    assert parsed.expires_at > 0
+    assert parsed.expired is False
+    parsed_neg = oauth._parse_token_response({"access_token": "tok", "expires_in": -100})
+    assert parsed_neg.expired is True
+
+    loop = asyncio.get_running_loop()
+    fut_missing: asyncio.Future[str] = loop.create_future()
+    srv = _start_callback_server(0, "expected-state-123", fut_missing, loop)
+    port = srv.server_address[1]
+    try:
+        with pytest.raises(urllib.error.HTTPError) as exc_info:
+            await asyncio.to_thread(
+                urllib.request.urlopen,
+                f"http://127.0.0.1:{port}/callback?state=expected-state-123",
+            )
+        assert exc_info.value.code == 400
+        with pytest.raises(RuntimeError, match="code"):
+            await fut_missing
+    finally:
+        srv.shutdown()
+        srv.server_close()
+
+    fut_err: asyncio.Future[str] = loop.create_future()
+    srv2 = _start_callback_server(0, "expected-state-456", fut_err, loop)
+    port2 = srv2.server_address[1]
+    try:
+        with pytest.raises(urllib.error.HTTPError):
+            await asyncio.to_thread(
+                urllib.request.urlopen,
+                f"http://127.0.0.1:{port2}/callback?error=bad%1b%5d52%3bc%3bpwn%07",
+            )
+        with pytest.raises(RuntimeError) as err_exc:
+            await fut_err
+        assert "\x1b" not in str(err_exc.value)
+    finally:
+        srv2.shutdown()
+        srv2.server_close()

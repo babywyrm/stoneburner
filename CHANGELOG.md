@@ -192,6 +192,20 @@
   retired legacy post-split helper/command re-exports from `atomics/cli.py`.
 
 ### Fixed
+- Hardened `inference.env` rendering/redaction, OAuth PKCE callbacks/token
+  stores, OS schedule installs, and CLI Rich markup rendering (`CWE-59`,
+  `CWE-78`, `CWE-93`, `CWE-150`, `CWE-208`, `CWE-532`, `CWE-682`):
+  `InferenceTarget.api_key` now sets `repr=False` and `render_env()` rejects
+  control characters, whitespace, and shell metacharacters; `OAuthPKCEAuth`
+  validates callback `state` via `hmac.compare_digest()`, rejects missing or
+  control-bearing `code` values, strips control characters from callback
+  `error` strings, and clamps non-finite/negative `expires_in` values alongside
+  hardened `TokenStore.load()` JSON/expiry parsing; `install_launchd()` and
+  `install_systemd()` write unit files through `0o600`, symlink-refusing
+  `write_private_text()`; and CLI commands (`sweep`, `api`, `admin`, `soak`,
+  `benchmark`, `toolcall`) escape untrusted error, model, and prompt strings
+  before `console.print()` so Rich `MarkupError` cannot abort `sweep --save`
+  before database persistence.
 - Hardened spend/token budget accounting, sweep log permissions, `/compare`
   window validation, and REPL terminal output (`CWE-20`, `CWE-59`, `CWE-150`,
   `CWE-276`, `CWE-682`): `RateBudgetGuard.record_request()`,

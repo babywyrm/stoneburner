@@ -729,7 +729,7 @@ def provider_test(
         try:
             auth = auto_detect_auth()
         except RuntimeError as exc:
-            console.print(f"[red]{exc}[/red]")
+            console.print(f"[red]{_rich_escape(str(exc))}[/red]")
             sys.exit(1)
         console.print(f"[dim]Auth: {auth.description}[/dim]")
         from atomics.providers.trace import traced
@@ -777,7 +777,7 @@ def provider_test(
                 reasoning_mode=reasoning_mode,
             )
         except Exception as exc:
-            console.print(f"[red]Generate failed:[/red] {sanitize_error(exc)}")
+            console.print(f"[red]Generate failed:[/red] {_rich_escape(sanitize_error(exc))}")
             sys.exit(1)
         console.print("[green]Provider health check passed.[/green]")
         visible = (resp.text or "").strip()

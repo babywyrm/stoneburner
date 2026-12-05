@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Protocol
 
 from atomics.models import BurnTier
+from atomics.paths import write_private_text
 from atomics.providers.factory import PROVIDER_NAMES
 
 _VALID_TIERS: frozenset[str] = frozenset(t.value for t in BurnTier)
@@ -247,7 +248,7 @@ def install_launchd(
         capture_output=True,
     )
 
-    plist_path.write_text(plist_content)
+    write_private_text(plist_path, plist_content)
     proc = run_cmd(
         ["launchctl", "load", str(plist_path)],
         capture_output=True,
@@ -294,8 +295,8 @@ def install_systemd(
 
     service_path = unit_dir / f"atomics-{tier}.service"
     timer_path = unit_dir / f"atomics-{tier}.timer"
-    service_path.write_text(service_content)
-    timer_path.write_text(timer_content)
+    write_private_text(service_path, service_content)
+    write_private_text(timer_path, timer_content)
 
     run_cmd(["systemctl", "--user", "daemon-reload"], capture_output=True)
     proc = run_cmd(

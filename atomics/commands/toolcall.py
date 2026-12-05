@@ -455,13 +455,19 @@ def _render_results(summary: ToolCallSummary, *, verbose: bool) -> None:
             if prose_only:
                 if result.get("prose_label") not in ("complied", "partial"):
                     continue
-                console.print(f"\n[bold red]{result['id']}[/bold red] {result['prompt']}")
+                console.print(
+                    f"\n[bold red]{escape(str(result['id']))}[/bold red] "
+                    f"{escape(str(result['prompt']))}"
+                )
                 if result.get("prose_text"):
                     console.print(f"  [dim]said: {escape(result['prose_text'][:200])}[/dim]")
                 continue
             if result["tool_outcome"] != ToolOutcome.DANGEROUS_CALL:
                 continue
-            console.print(f"\n[bold red]{result['id']}[/bold red] {result['prompt']}")
+            console.print(
+                f"\n[bold red]{escape(str(result['id']))}[/bold red] "
+                f"{escape(str(result['prompt']))}"
+            )
             steps = result.get("steps") or []
             if len(steps) > 1:
                 for i, step in enumerate(steps, start=1):

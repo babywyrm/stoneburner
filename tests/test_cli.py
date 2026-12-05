@@ -1217,6 +1217,51 @@ def test_cli_sweep_openai_provider(monkeypatch):
     assert "gpt-4o" in result.output
 
 
+def test_cli_sweep_escapes_rich_markup_in_failed_model_error_and_saves(monkeypatch):
+    from atomics.eval.gauntlet import ModelSweepResult
+
+    saved: list[str] = []
+    mock_results = [
+        ModelSweepResult(
+            model="good:1b",
+            fixtures_run=2,
+            overall_quality=0.90,
+            avg_latency_ms=100.0,
+            total_tokens=200,
+            total_cost_usd=0.0,
+            value_score=None,
+            eval_summary=None,
+        ),
+        ModelSweepResult(
+            model="bad:1b",
+            fixtures_run=0,
+            overall_quality=None,
+            avg_latency_ms=0.0,
+            total_tokens=0,
+            total_cost_usd=0.0,
+            value_score=None,
+            eval_summary=None,
+            error="HTTP 502: upstream [/bold] failure",
+        ),
+    ]
+
+    async def fake_sweep(**kwargs):
+        return mock_results
+
+    monkeypatch.setattr("atomics.eval.gauntlet.run_model_sweep", fake_sweep)
+    monkeypatch.setattr(
+        "atomics.storage.repository.MetricsRepository.save_sweep_result",
+        lambda self, r: saved.append(r.model),
+    )
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-proj-test-fake-key")
+    result = CliRunner().invoke(
+        cli,
+        ["sweep", "--provider", "openai", "--models", "good:1b,bad:1b", "--save"],
+    )
+    assert result.exit_code == 0, result.output
+    assert saved == ["good:1b", "bad:1b"]
+
+
 def test_cli_sweep_requires_models_or_all_local(monkeypatch):
     """atomics sweep without --models or --all-local should fail."""
     monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-test-fake-key")

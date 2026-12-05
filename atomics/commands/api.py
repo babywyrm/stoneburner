@@ -6,6 +6,7 @@ from pathlib import Path
 
 import click
 from rich.console import Console
+from rich.markup import escape
 
 
 @click.command()
@@ -167,7 +168,7 @@ def server(
             allow_codegen=allow_codegen,
         )
     except ValueError as exc:
-        console.print(f"[red]Error:[/red] {exc}")
+        console.print(f"[red]Error:[/red] {escape(str(exc))}")
         raise SystemExit(1) from exc
     app = create_app(settings)
     # Without this the atomics loggers never reach a handler at INFO, so the

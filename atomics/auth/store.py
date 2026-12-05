@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 import os
 import platform
 import time
@@ -57,13 +58,23 @@ class TokenStore:
             return CachedTokens()
         try:
             data = json.loads(self._path.read_text())
+            if not isinstance(data, dict):
+                return CachedTokens()
+            raw_exp = data.get("expires_at", 0)
+            try:
+                exp = float(raw_exp)
+            except (TypeError, ValueError):
+                exp = 0.0
+            if not math.isfinite(exp) or exp < 0:
+                exp = 0.0
+            raw_extra = data.get("extra", {})
             return CachedTokens(
-                access_token=data.get("access_token", ""),
-                refresh_token=data.get("refresh_token", ""),
-                id_token=data.get("id_token", ""),
-                expires_at=float(data.get("expires_at", 0)),
-                profile_name=data.get("profile_name", ""),
-                extra=data.get("extra", {}),
+                access_token=str(data.get("access_token", "")),
+                refresh_token=str(data.get("refresh_token", "")),
+                id_token=str(data.get("id_token", "")),
+                expires_at=exp,
+                profile_name=str(data.get("profile_name", "")),
+                extra=raw_extra if isinstance(raw_extra, dict) else {},
             )
         except (json.JSONDecodeError, OSError):
             return CachedTokens()

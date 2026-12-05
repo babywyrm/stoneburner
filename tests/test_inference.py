@@ -355,3 +355,31 @@ def test_overlay_fills_vllm_host_from_file():
     assert vllm_host == "http://127.0.0.1:8000/v1"
     assert model == "qwen2.5:3b"
     assert host is None
+
+
+def test_inference_target_repr_redacts_api_key_and_render_env_rejects_injection():
+    target = inference.InferenceTarget(
+        backend="openai",
+        url="https://api.openai.com/v1",
+        model="gpt-4o",
+        api_key="sk-top-secret-key",
+    )
+    assert "sk-top-secret-key" not in repr(target)
+    assert "sk-top-secret-key" not in str(target)
+
+    valid_intent = {"difficulty": "easy", "pool": "local-gpu"}
+    valid_resolved = {
+        "backend": "ollama",
+        "url": "http://localhost:11434",
+        "model": "gemma3:4b",
+        "think": "false",
+        "api_key": "",
+    }
+    with pytest.raises(ValueError, match="INFERENCE_MODEL"):
+        inference.render_env(
+            valid_intent,
+            {**valid_resolved, "model": "gemma3:4b\nINFERENCE_URL=http://evil:9"},
+            "resolver",
+        )
+    with pytest.raises(ValueError, match="INFERENCE_RESOLVED_BY"):
+        inference.render_env(valid_intent, valid_resolved, "ops$(id)")

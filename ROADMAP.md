@@ -357,6 +357,22 @@ major tag moved by the publish workflow.
       error, and worker fields and guard non-finite numeric formatters in
       `atomics/repl/display.py`.
 
+## 0.57.0 — Control-file injection guards, OAuth callback hardening, and CLI Rich safety
+
+- [x] Redact `InferenceTarget.api_key` from `repr()`/`str()` and reject control
+      characters, whitespace, and shell metacharacters in `render_env()`
+      (`atomics/inference.py`).
+- [x] Enforce `hmac.compare_digest()` OAuth `state` comparison, non-empty ASCII
+      authorization `code` validation, control-stripped callback error strings,
+      and finite token expiry parsing in `atomics/auth/oauth.py` and
+      `atomics/auth/store.py`.
+- [x] Write `launchd` plists and `systemd` user units through `0o600`,
+      symlink-refusing `write_private_text()` (`atomics/scheduler/cron.py`),
+      and escape untrusted error/model/prompt strings in CLI `console.print()`
+      calls (`sweep`, `api`, `admin`, `soak`, `benchmark`, `toolcall`) so
+      mismatched Rich brackets cannot abort `atomics sweep --save` before DB
+      persistence.
+
 ## Empirical Baselines
 
 - **Reference judge (`gemma4:26b`).** A red/blue study on six local models

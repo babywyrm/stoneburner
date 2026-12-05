@@ -6,6 +6,7 @@ import sys
 
 import click
 from rich.console import Console
+from rich.markup import escape
 from rich.table import Table
 
 from atomics.commands.common import (
@@ -145,7 +146,7 @@ def run(
         try:
             auth = auto_detect_auth()
         except RuntimeError as exc:
-            console.print(f"[red]{exc}[/red]")
+            console.print(f"[red]{escape(str(exc))}[/red]")
             sys.exit(1)
         console.print(f"[dim]Auth: {auth.description}[/dim]")
         from atomics.providers.trace import traced

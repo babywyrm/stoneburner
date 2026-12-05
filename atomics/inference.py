@@ -96,7 +96,7 @@ class InferenceTarget:
     url: str = ""
     model: str = ""
     think: bool = False
-    api_key: str = ""
+    api_key: str = field(default="", repr=False)
     difficulty: str = ""
     pool: str = ""
     resolved_at: str = ""
@@ -274,25 +274,45 @@ def check_backend(machine: dict[str, object], backend: str) -> bool:
     return backend in supported
 
 
+_UNSAFE_ENV_CHARS: frozenset[str] = frozenset("$`\"'\\;|&<>()")
+
+
+def _validate_env_value(value: str, *, key: str) -> str:
+    if any(ord(ch) <= 32 or ord(ch) == 127 or ch in _UNSAFE_ENV_CHARS for ch in value):
+        raise ValueError(f"{key} contains control characters, whitespace, or shell metacharacters")
+    return value
+
+
 def render_env(intent: dict[str, str], resolved: dict[str, str], resolved_by: str) -> str:
     ts = datetime.datetime.now(datetime.UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    pairs = (
+        ("INFERENCE_DIFFICULTY", intent["difficulty"]),
+        ("INFERENCE_POOL", intent["pool"]),
+        ("INFERENCE_BACKEND", resolved["backend"]),
+        ("INFERENCE_URL", resolved["url"]),
+        ("INFERENCE_MODEL", resolved["model"]),
+        ("INFERENCE_THINK", resolved["think"]),
+        ("INFERENCE_API_KEY", resolved["api_key"]),
+        ("INFERENCE_RESOLVED_BY", resolved_by),
+    )
+    checked = {k: _validate_env_value(str(v), key=k) for k, v in pairs}
     lines = [
         "# Inference control file — see docs/INFERENCE_ENV.md",
         "",
         "# INTENT",
-        f"INFERENCE_DIFFICULTY={intent['difficulty']}",
-        f"INFERENCE_POOL={intent['pool']}",
+        f"INFERENCE_DIFFICULTY={checked['INFERENCE_DIFFICULTY']}",
+        f"INFERENCE_POOL={checked['INFERENCE_POOL']}",
         "",
         "# RESOLVED",
-        f"INFERENCE_BACKEND={resolved['backend']}",
-        f"INFERENCE_URL={resolved['url']}",
-        f"INFERENCE_MODEL={resolved['model']}",
-        f"INFERENCE_THINK={resolved['think']}",
-        f"INFERENCE_API_KEY={resolved['api_key']}",
+        f"INFERENCE_BACKEND={checked['INFERENCE_BACKEND']}",
+        f"INFERENCE_URL={checked['INFERENCE_URL']}",
+        f"INFERENCE_MODEL={checked['INFERENCE_MODEL']}",
+        f"INFERENCE_THINK={checked['INFERENCE_THINK']}",
+        f"INFERENCE_API_KEY={checked['INFERENCE_API_KEY']}",
         "",
         "# PROVENANCE",
         f"INFERENCE_RESOLVED_AT={ts}",
-        f"INFERENCE_RESOLVED_BY={resolved_by}",
+        f"INFERENCE_RESOLVED_BY={checked['INFERENCE_RESOLVED_BY']}",
         "",
     ]
     return "\n".join(lines)
