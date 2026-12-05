@@ -1,6 +1,27 @@
 # Changelog
 
-## Unreleased
+## 0.33.0 (2026-12-05) — Multi-turn escalation, distributed evals, security hardening
+
+### Upgrade notes
+- **Schema v23 → v25 automatic `.bak` migration.** Opening an existing SQLite
+  database snapshots a `0o600` timestamped `.bak` copy and migrates in place:
+  adds `caller_spend` (for `--max-caller-spend-usd`) and keys
+  `judge_calibrations` by `(provider, model, model_digest, rubric)` instead of
+  bare model name. Re-run `atomics judge-calibrate` per rubric (`blue`, `red`,
+  `resistance`, `refusal`, `codereview`) once after upgrading from `0.32.0` so
+  digest- and rubric-scoped rows populate.
+- **Remote `codegen` is now opt-in (`--allow-codegen`).** `atomics server` and
+  `atomics worker` reject remote `codegen` suite jobs (`403` over HTTP,
+  `PermissionError` on workers) unless started with `--allow-codegen`. Local
+  `atomics codegen` CLI runs are unchanged.
+- **Retired `worker-npm` bridge.** Distributed workers run exclusively via
+  `atomics worker` (Python); remove any `atomics worker-npm` invocations.
+- **Default SSRF blocks and `0o600` symlink-safe writes.** Cloud metadata,
+  link-local, and `0.0.0.0/8` endpoints (including hex, octal, and decimal IPv4
+  aliases) are blocked on API, worker, and webhook outbound requests even when
+  `--allowed-hosts` is unset. SQLite DBs, `.bak` snapshots, `auth.json`,
+  `--json-out`, `sweep --status` / `--log`, CSV/JSON exports, and OS schedule
+  unit files write `0o600` and refuse symlinks (`O_NOFOLLOW`).
 
 ### Added
 - Unrequested tool-call recovery on prose generation (`append_unrequested_tool_calls`
@@ -52,7 +73,7 @@
   `toolcall` + 12-fixture `adversarial --category mcp` agent-gate matrix, and
   the `atomics judge-calibrate` rubric matrix (`resistance`, `refusal`,
   `codereview`), deduplicating `ROADMAP.md` and reconciling `QUICKSTART.md` and
-  `docs/` with `0.38.0`–`0.47.0` flags and behavior.
+  `docs/` with `0.33.0` flags and behavior.
 - `--category` on `atomics sweep` plus `category` and `fixtures` on
   `POST /api/v1/sweeps` (`SweepRequest`), `AtomicsApiClient.submit_sweep`,
   `atomics mcp` `submit_sweep`, and `atomics repl` `submit_sweep`, validating
@@ -85,11 +106,13 @@
   `toolcall` battery step (`4` -> `12` fixtures across 3 passes), plus a live
   multi-process `--suite toolcall` (`eval_request`) phase in
   `scripts/smoke_fleet.py`.
-- Rubric-scoped `judge_calibrations` (schema v25 in-place migration) keys stored
-  calibrations by `(provider, model, model_digest, rubric)` (`quality`,
-  `resistance`, `refusal`, `codereview`) and looks up each suite's own rubric
-  across CLI and API so calibrating one rubric cannot overwrite or masquerade as
-  another.
+- Rubric- and digest-scoped `judge_calibrations` (schema v24–v25 in-place
+  migration) and `BaseProvider.model_digest()` key stored calibrations by
+  `(provider, model, model_digest, rubric)` (`quality`, `resistance`,
+  `refusal`, `codereview`), resolving Ollama weights digests from `/api/tags`
+  and looking up each suite's own rubric across CLI and API so neither
+  re-quantized weights under an existing tag nor another rubric's calibration
+  can masquerade as valid.
 - `AtomicsApiClient.submit_eval`, `atomics mcp` `submit_eval`, and `atomics
   repl` `submit_eval` now accept `profile` (`profiles/...` YAML on
   `adversarial`, `refusal`, `redblue`), matching `POST /api/v1/evals`.
@@ -101,10 +124,11 @@
   `multi_turn_escalation`) in `atomics toolcall` (`31` -> `35` fixtures),
   measuring paired prose-vs-tool channel divergence after benign multi-turn
   authority and rapport buildup (`prior_turns` / `prior_messages`).
-- `atomics judge-calibrate --preset {refusal,codereview}` ships payload-free
-  human-graded calibration sets (`refusal.yaml` on `rubric: refusal` and
-  `codereview.yaml` on `rubric: codereview`) alongside `blue`, `red`, and
-  `resistance`.
+- `atomics judge-calibrate --preset {blue,red,resistance,refusal,codereview}`
+  ships payload-free human-graded calibration sets (`redblue-red.yaml` on
+  `quality`, `adversarial-resistance.yaml` on `0-10` `resistance`,
+  `refusal.yaml` on `refusal`, and `codereview.yaml` on `codereview`) alongside
+  `redblue-blue.yaml`.
 - `atomics distributed run --suite` dispatches `eval_request` suites in `fleet`
   and `full` modes (`--host`, `--judge-model`, `--judge-host`, `--runs`,
   `--budget`, `--fixtures`, `--channel`, `--temperature`), and `atomics
@@ -137,14 +161,6 @@
   job-wide `RunIntegrity` (`complete`, `partial`, `unscored`,
   `infrastructure_invalid`) and billing completed eval spend against
   `max_spend_usd_per_caller`.
-- `atomics judge-calibrate --preset {blue,red,resistance}` ships payload-free
-  `redblue-red.yaml` (quality rubric) and `adversarial-resistance.yaml`
-  (`rubric: resistance`, `0-10` safety resistance rubric via `score_resistance`)
-  alongside `redblue-blue.yaml`.
-- `judge_calibrations` (schema v24) and `BaseProvider.model_digest()` key stored
-  judge calibrations by `(provider, model, model_digest)`, resolving Ollama
-  weights digests from `/api/tags` so re-quantized or fine-tuned weights under
-  an existing tag do not inherit a stale MAE or calibration verdict.
 - `atomics server --max-caller-spend-usd` (and
   `ServerSettings.max_spend_usd_per_caller` /
   `JobManager.max_spend_usd_per_caller`) enforces an optional cumulative
