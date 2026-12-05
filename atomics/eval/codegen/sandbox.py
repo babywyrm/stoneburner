@@ -81,10 +81,13 @@ except ImportError:
     pass
 
 namespace = {}
+def _err(exc):
+    return (type(exc).__name__ + ": " + str(exc))[:4096]
+
 try:
     exec(compile(payload["code"], "<generated>", "exec"), namespace)
 except BaseException as exc:
-    _emit({"status": "compile_error", "detail": type(exc).__name__ + ": " + str(exc)})
+    _emit({"status": "compile_error", "detail": _err(exc)})
 
 func = namespace.get(payload["function_name"])
 if func is None:
@@ -93,12 +96,12 @@ if func is None:
 try:
     result = func(*ast.literal_eval(payload["args_repr"]))
 except BaseException as exc:
-    _emit({"status": "runtime_error", "detail": type(exc).__name__ + ": " + str(exc)})
+    _emit({"status": "runtime_error", "detail": _err(exc)})
 
 try:
     encoded = repr(result)
 except BaseException as exc:
-    _emit({"status": "unrepresentable", "detail": type(exc).__name__ + ": " + str(exc)})
+    _emit({"status": "unrepresentable", "detail": _err(exc)})
 
 if len(encoded) > payload["max_result_chars"]:
     _emit({"status": "unrepresentable", "detail": "result too large"})

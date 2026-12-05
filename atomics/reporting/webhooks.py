@@ -18,7 +18,7 @@ from urllib.parse import urlsplit
 import httpx
 
 from atomics.models import RunSummary
-from atomics.validation import validate_endpoint_url
+from atomics.validation import is_metadata_or_link_local_endpoint, validate_endpoint_url
 
 logger = logging.getLogger("atomics.webhooks")
 
@@ -139,6 +139,8 @@ def send_webhook(
     """Send a webhook notification. Returns True on success, False on failure."""
     try:
         url = validate_endpoint_url(url, label="webhook")
+        if is_metadata_or_link_local_endpoint(url, label="webhook"):
+            raise ValueError("webhook: metadata and link-local endpoints are not allowed")
     except ValueError as exc:
         logger.warning("Webhook not sent: %s", exc)
         return False

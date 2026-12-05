@@ -135,3 +135,7 @@ def test_codegen_sandbox_blocks_c_socket_and_isolates_home_and_caps_return_size(
     huge = sandbox.execute("def f():\n    return 'x' * 200000", "f", ())
     assert huge.status == "unrepresentable"
     assert "result too large" in huge.detail
+
+    huge_err = sandbox.execute("def f():\n    raise ValueError('E' * 200000)", "f", ())
+    assert huge_err.status == "runtime_error"
+    assert len(huge_err.detail) <= 4096

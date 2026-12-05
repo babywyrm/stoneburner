@@ -213,7 +213,20 @@ def test_export_all_csv_handles_heterogeneous_schemas_and_neutralizes_formulas(
     assert "peak_tps" in res.output and "quality" in res.output
 
     buf = io.StringIO()
-    write_csv([{"response": "=cmd|' /C calc'!A0", "safe": "plain", "num": -5}], buf)
+    write_csv(
+        [
+            {
+                "response": "=cmd|' /C calc'!A0",
+                "leading_space": "  =SUM(A1:A2)",
+                "leading_nl": "\n+1+1",
+                "safe": "plain",
+                "num": -5,
+            }
+        ],
+        buf,
+    )
     csv_out = buf.getvalue()
     assert "'=cmd|' /C calc'!A0" in csv_out
+    assert "'  =SUM(A1:A2)" in csv_out
+    assert "'\n+1+1" in csv_out
     assert "-5" in csv_out

@@ -826,3 +826,20 @@ async def test_qa_ollama_refuses_a_non_http_host() -> None:
     with pytest.raises(ValueError, match="unsupported scheme"):
         await _query_ollama(client, "file:///etc/passwd", "m", "hi")
     client.post.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    "bad_yaml",
+    [
+        "",
+        "- just\n- a\n- list\n",
+        "model: m\nfixtures:\n  - not-a-mapping\n",
+        "model: m\nfixtures:\n  - id: bad-re\n    prompt: hi\n    pass_patterns: ['[unclosed']\n",
+    ],
+)
+def test_load_qa_suite_rejects_malformed_yaml_and_invalid_regex(bad_yaml: str) -> None:
+    from atomics.benchmark.qa_runner import QAError, load_qa_suite
+
+    path = _yaml_file(bad_yaml)
+    with pytest.raises(QAError):
+        load_qa_suite(path)

@@ -247,6 +247,21 @@ def test_send_webhook_refuses_invalid_url():
     assert client.calls == []
 
 
+@pytest.mark.parametrize(
+    "ssrf_url",
+    [
+        "http://169.254.169.254/latest/meta-data/",
+        "http://metadata.google.internal/computeMetadata/v1/",
+        "http://0.0.0.1:8080/hook",
+        "http://2852039166/hook",
+    ],
+)
+def test_send_webhook_refuses_metadata_and_link_local_urls(ssrf_url: str):
+    client = FakeHttpClient(200)
+    assert send_webhook(ssrf_url, _make_summary(), client=client) is False
+    assert client.calls == []
+
+
 def test_send_webhook_does_not_log_secret_webhook_path(caplog):
     import logging
 

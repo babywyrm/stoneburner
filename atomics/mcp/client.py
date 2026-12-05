@@ -23,7 +23,7 @@ from urllib.parse import quote
 
 import httpx
 
-from atomics.validation import validate_endpoint_url
+from atomics.validation import sanitize_error, validate_endpoint_url
 
 DEFAULT_API_URL = "http://127.0.0.1:8000"
 API_URL_ENV = "ATOMICS_API_URL"
@@ -117,8 +117,16 @@ class AtomicsApiClient:
                 "to point at a running server."
             ) from exc
         except httpx.HTTPError as exc:
-            raise AtomicsApiError(f"Request to {self.base_url}{url} failed: {exc}") from exc
+            raise AtomicsApiError(
+                f"Request to {self.base_url}{url} failed: {sanitize_error(exc)}"
+            ) from exc
         return self._parse(response)
+
+    @staticmethod
+    def _path_id(value: str, *, label: str) -> str:
+        if not value or value in {".", ".."}:
+            raise AtomicsApiError(f"{label} must be a non-empty identifier")
+        return quote(value, safe="")
 
     @staticmethod
     def _parse(response: httpx.Response) -> Any:
@@ -381,7 +389,7 @@ class AtomicsApiClient:
         return self._request("POST", "/soak", json=payload)
 
     def get_job(self, job_id: str) -> Any:
-        return self._request("GET", f"/jobs/{quote(job_id, safe='')}")
+        return self._request("GET", f"/jobs/{self._path_id(job_id, label='job_id')}")
 
     def list_jobs(self) -> Any:
         """In-memory API jobs. The list omits `result`; poll `get_job` for that."""
@@ -389,7 +397,7 @@ class AtomicsApiClient:
 
     def get_run(self, run_id: str) -> Any:
         """One persisted run and its fixtures. Prompts and raw JSON are omitted."""
-        return self._request("GET", f"/runs/{quote(run_id, safe='')}")
+        return self._request("GET", f"/runs/{self._path_id(run_id, label='run_id')}")
 
     def trends(self, *, hours: int = 24) -> Any:
         return self._request("GET", "/reports/trends", params={"hours": hours})
@@ -479,7 +487,9 @@ class AtomicsApiClient:
 
     def get_distributed_run(self, job_id: str) -> dict[str, object]:
         """Fetch one distributed job and its task breakdowns."""
-        return self._as_object(self._request("GET", f"/distributed/runs/{quote(job_id, safe='')}"))
+        return self._as_object(
+            self._request("GET", f"/distributed/runs/{self._path_id(job_id, label='job_id')}")
+        )
 
     def list_distributed_runs(self, *, limit: int = 20) -> dict[str, object]:
         """List recent distributed jobs owned by this caller."""

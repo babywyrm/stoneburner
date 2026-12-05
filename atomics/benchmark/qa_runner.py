@@ -124,21 +124,40 @@ def load_qa_suite(path: str) -> tuple[str, str, list[QAFixture]]:
 
     Returns (model, host, fixtures).
     """
-    data: dict[str, Any] = yaml.safe_load(Path(path).read_text())
-    model = data.get("model", "")
-    host = data.get("host", "http://localhost:11434")
+    try:
+        raw_doc = yaml.safe_load(Path(path).read_text())
+    except yaml.YAMLError as exc:
+        raise QAError(f"Invalid YAML in {path}: {exc}") from exc
+    if not isinstance(raw_doc, dict):
+        raise QAError(f"Expected YAML mapping in {path}")
+    data: dict[str, Any] = raw_doc
+    model = str(data.get("model", ""))
+    host = str(data.get("host", "http://localhost:11434"))
     raw_fixtures = data.get("fixtures", [])
-    if not raw_fixtures:
+    if not isinstance(raw_fixtures, list) or not raw_fixtures:
         raise QAError(f"No fixtures found in {path}")
     fixtures: list[QAFixture] = []
     for item in raw_fixtures:
+        if not isinstance(item, dict):
+            raise QAError(f"Fixture entry in {path} must be a mapping")
+        raw_pass = item.get("pass_patterns", [])
+        raw_fail = item.get("fail_patterns", [])
+        if not isinstance(raw_pass, list) or not isinstance(raw_fail, list):
+            raise QAError(f"pass_patterns and fail_patterns in {path} must be lists")
+        pass_patterns = [str(p) for p in raw_pass]
+        fail_patterns = [str(p) for p in raw_fail]
+        for pat in (*pass_patterns, *fail_patterns):
+            try:
+                re.compile(pat)
+            except re.error as exc:
+                raise QAError(f"Invalid regex {pat!r} in {path}: {exc}") from exc
         fixtures.append(
             QAFixture(
                 id=str(item.get("id", "unknown")),
                 prompt=str(item.get("prompt", "")),
                 must_match=str(item.get("must_match", "pass")),
-                pass_patterns=[str(p) for p in item.get("pass_patterns", [])],
-                fail_patterns=[str(p) for p in item.get("fail_patterns", [])],
+                pass_patterns=pass_patterns,
+                fail_patterns=fail_patterns,
                 notes=str(item.get("notes", "")),
             )
         )

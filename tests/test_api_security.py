@@ -796,6 +796,15 @@ def test_private_file_writers_enforce_0600_mode(tmp_path, monkeypatch):
     assert res_exp.exit_code == 0, res_exp.output
     assert stat.S_IMODE(export_csv.stat().st_mode) == 0o600
 
+    # 4. write_private_text refuses symlinks and leaves target untouched
+    victim = tmp_path / "victim.txt"
+    victim.write_text("KEEP_ME")
+    link = tmp_path / "link.json"
+    link.symlink_to(victim)
+    with pytest.raises(OSError):
+        write_private_text(link, '{"overwritten": true}\n')
+    assert victim.read_text() == "KEEP_ME"
+
 
 def test_distributed_runs_enforce_and_charge_caller_spend_ceiling(tmp_path):
     """Distributed runs must charge `caller_spend` and return 429 once over ceiling."""

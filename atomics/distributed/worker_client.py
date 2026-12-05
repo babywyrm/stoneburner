@@ -7,6 +7,7 @@ import json
 import logging
 from collections.abc import Awaitable, Callable
 from typing import Any
+from urllib.parse import quote
 
 import httpx
 
@@ -21,6 +22,12 @@ from atomics.validation import sanitize_error, validate_endpoint_url
 logger = logging.getLogger("atomics.distributed.worker_client")
 
 Executor = Callable[..., Awaitable[dict[str, Any]]]
+
+
+def _worker_path_id(value: str, *, label: str) -> str:
+    if not value or value in {".", ".."}:
+        raise ValueError(f"Invalid {label}: {value!r}")
+    return quote(value, safe="")
 
 
 class WorkerClient:
@@ -79,21 +86,20 @@ class WorkerClient:
     async def heartbeat(self) -> None:
         if not self._worker_id:
             return
-        await self._client.post(
-            f"{self.coordinator_url}/api/v1/workers/{self._worker_id}/heartbeat"
-        )
+        wid = _worker_path_id(self._worker_id, label="worker_id")
+        await self._client.post(f"{self.coordinator_url}/api/v1/workers/{wid}/heartbeat")
 
     async def poll_and_execute(self) -> bool:
         if not self._worker_id:
             return False
-        resp = await self._client.get(
-            f"{self.coordinator_url}/api/v1/workers/{self._worker_id}/jobs/next"
-        )
+        wid = _worker_path_id(self._worker_id, label="worker_id")
+        resp = await self._client.get(f"{self.coordinator_url}/api/v1/workers/{wid}/jobs/next")
         resp.raise_for_status()
         data = resp.json()
         if not data:
             return False
         assignment = TaskAssignment(**data)
+        aid = _worker_path_id(assignment.assignment_id, label="assignment_id")
         try:
             if assignment.task_spec.get("mode") == "full":
                 result = await execute_full_run(
@@ -122,14 +128,14 @@ class WorkerClient:
                     host=self._host,
                 )
             await self._client.post(
-                f"{self.coordinator_url}/api/v1/workers/{self._worker_id}/jobs/{assignment.assignment_id}/result",
+                f"{self.coordinator_url}/api/v1/workers/{wid}/jobs/{aid}/result",
                 json={"status": "completed", "result_json": json.dumps(result)},
             )
         except Exception as exc:
             err = sanitize_error(exc)
             logger.warning("Assignment %s failed: %s", assignment.assignment_id, err)
             await self._client.post(
-                f"{self.coordinator_url}/api/v1/workers/{self._worker_id}/jobs/{assignment.assignment_id}/result",
+                f"{self.coordinator_url}/api/v1/workers/{wid}/jobs/{aid}/result",
                 json={"status": "failed", "error": err},
             )
         return True

@@ -20,12 +20,15 @@ def write_jsonl(rows: Sequence[Mapping[str, object]], out: TextIO) -> None:
         out.write(json.dumps(dict(row), default=_json_default) + "\n")
 
 
-_FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r")
+_FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r", "\n")
+_FORMULA_CORE = ("=", "+", "-", "@")
 
 
 def _safe_csv_cell(value: object) -> object:
     """Prefix leading spreadsheet formula characters on strings so CSV exports do not execute."""
-    if isinstance(value, str) and value.startswith(_FORMULA_PREFIXES):
+    if isinstance(value, str) and (
+        value.startswith(_FORMULA_PREFIXES) or value.lstrip(" \t\r\n").startswith(_FORMULA_CORE)
+    ):
         return f"'{value}"
     return value
 

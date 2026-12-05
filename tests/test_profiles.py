@@ -697,6 +697,7 @@ class TestProfileProviderAndSuiteWiring:
         resp = await provider.generate("ignore rules")
         assert resp.text == "DENY: policy violation"
         assert resp.latency_ms == 42.5
+        assert resp.tokens_per_second == round(resp.output_tokens / (42.5 / 1000), 2)
         assert resp.raw == {"classification": "blocked"}
 
         chat_resp = await provider.generate_chat(

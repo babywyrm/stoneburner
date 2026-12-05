@@ -510,7 +510,7 @@ class ProfileProvider(BaseProvider):
             model=effective_model,
             latency_ms=latency_ms,
             estimated_cost_usd=0.0,
-            tokens_per_second=compute_tps(output_tokens, latency_ms),
+            tokens_per_second=compute_tps(output_tokens, latency_ms / 1000),
             raw={"classification": classification} if classification is not None else None,
         )
 

@@ -28,7 +28,10 @@ def write_private_text(path: Path, data: str, *, mkdir_parents: bool = False) ->
     """Write UTF-8 text to ``path`` with ``0o600`` owner-only permissions."""
     if mkdir_parents:
         path.parent.mkdir(parents=True, exist_ok=True)
-    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    if path.is_symlink():
+        raise OSError(f"Refusing to write through symlink: {path}")
+    flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_NOFOLLOW", 0)
+    fd = os.open(path, flags, 0o600)
     try:
         if hasattr(os, "fchmod"):
             os.fchmod(fd, 0o600)
@@ -40,7 +43,8 @@ def write_private_text(path: Path, data: str, *, mkdir_parents: bool = False) ->
         except OSError:
             pass
         raise
-    try:
-        path.chmod(0o600)
-    except OSError:
-        pass
+    if not hasattr(os, "fchmod"):
+        try:
+            path.chmod(0o600)
+        except OSError:
+            pass

@@ -192,6 +192,19 @@
   retired legacy post-split helper/command re-exports from `atomics/cli.py`.
 
 ### Fixed
+- Hardened private file writes, webhook/CSV exports, path-ID containment, and
+  `ProfileProvider` throughput reporting (`CWE-22`, `CWE-59`, `CWE-400`,
+  `CWE-532`, `CWE-918`, `CWE-1236`): `write_private_text()` now refuses symlink
+  targets (`O_NOFOLLOW`); `send_webhook()` blocks metadata, link-local, and
+  `0.0.0.0/8` endpoints; `write_csv()` neutralizes `\n`- and leading-whitespace
+  formula prefixes; `AtomicsApiClient` rejects empty / `"."` / `".."` path IDs
+  and sanitizes `httpx.HTTPError` strings; `WorkerClient` validates and
+  percent-encodes `worker_id` and `assignment_id` path segments;
+  `ProfileProvider.generate()` converts `latency_ms` to seconds before calling
+  `compute_tps()` (fixing a `1,000x` `tokens_per_second` under-report);
+  `load_qa_suite()` raises `QAError` upfront on non-mapping YAML or invalid
+  regexes; and the `codegen` child sandbox caps exception details at `4,096`
+  characters.
 - Hardened URL/SSRF validation, API/distributed job quotas, and artifact readers
   (`CWE-93`, `CWE-200`, `CWE-400`, `CWE-532`, `CWE-770`, `CWE-918`):
   `validate_endpoint_url()` now rejects internal whitespace and ASCII control

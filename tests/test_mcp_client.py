@@ -400,6 +400,36 @@ def test_an_id_cannot_leave_its_path_segment(call):
     assert not requests[0].url.query
 
 
+@pytest.mark.parametrize("call", ["get_job", "get_run", "get_distributed_run"])
+@pytest.mark.parametrize("bad_id", ["", ".", ".."])
+def test_dot_segment_and_empty_ids_are_rejected_before_dispatch(call: str, bad_id: str):
+    from atomics.mcp.client import AtomicsApiError
+
+    requests: list[httpx.Request] = []
+    with client_recording(requests) as client:
+        with pytest.raises(AtomicsApiError, match="identifier"):
+            getattr(client, call)(bad_id)
+    assert requests == []
+
+
+def test_http_transport_error_is_sanitized():
+    from atomics.mcp.client import AtomicsApiClient, AtomicsApiError
+
+    def _boom(request: httpx.Request) -> httpx.Response:
+        raise httpx.ReadTimeout(
+            "Timed out with Bearer sk-live-secret-token12345 at https://u:p@api.local",
+            request=request,
+        )
+
+    with AtomicsApiClient(transport=httpx.MockTransport(_boom)) as client:
+        with pytest.raises(AtomicsApiError) as exc_info:
+            client.list_jobs()
+    msg = str(exc_info.value)
+    assert "sk-live-secret-token12345" not in msg
+    assert "u:p@" not in msg
+    assert "[REDACTED]" in msg
+
+
 def test_trends_passes_hours():
     requests: list[httpx.Request] = []
     with client_recording(requests) as client:

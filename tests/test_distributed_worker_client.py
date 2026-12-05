@@ -272,3 +272,17 @@ async def test_execute_full_run_enforces_codegen_lock_host_and_ssrf():
     )
     with pytest.raises(PermissionError, match="metadata|link-local"):
         await execute_full_run(imds_assignment)
+
+
+@pytest.mark.asyncio
+async def test_worker_client_encodes_and_validates_path_ids(mock_httpx_client):
+    worker = WorkerClient(coordinator_url="http://coordinator:8000", api_key="secret")
+    worker._worker_id = "w/1?admin=1"
+    mock_httpx_client.post.return_value = _mock_response({"status": "ok"})
+    await worker.heartbeat()
+    called_url = mock_httpx_client.post.call_args.args[0]
+    assert called_url == "http://coordinator:8000/api/v1/workers/w%2F1%3Fadmin%3D1/heartbeat"
+
+    worker._worker_id = ".."
+    with pytest.raises(ValueError, match="worker_id"):
+        await worker.heartbeat()

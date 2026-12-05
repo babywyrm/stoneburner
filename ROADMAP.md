@@ -328,6 +328,20 @@ major tag moved by the publish workflow.
       PKCS#12/KeePass keystores, and SQLite databases while bounding per-file
       reads in `atomics/archreview/pack.py`.
 
+## 0.55.0 — Symlink-safe writes, path-ID containment, and profile TPS fix
+
+- [x] Refuse symlink targets (`path.is_symlink()` and `O_NOFOLLOW`) in
+      `write_private_text()` (`atomics/paths.py`), block metadata/link-local
+      SSRF URLs in `send_webhook()`, and neutralize leading-whitespace and `\n`
+      spreadsheet formula prefixes in `write_csv()`.
+- [x] Reject empty and dot-segment (`"."` / `".."`) path identifiers and
+      sanitize `httpx.HTTPError` in `AtomicsApiClient`, and validate/encode
+      `worker_id` and `assignment_id` path segments in `WorkerClient`.
+- [x] Fix `ProfileProvider.generate()` `1,000x` `tokens_per_second` unit
+      conversion (`latency_ms / 1000`), validate QA YAML mapping structure and
+      regex compilation upfront as `QAError` in `load_qa_suite()`, and cap
+      `codegen` sandbox exception details at `4,096` chars.
+
 ## Empirical Baselines
 
 - **Reference judge (`gemma4:26b`).** A red/blue study on six local models
