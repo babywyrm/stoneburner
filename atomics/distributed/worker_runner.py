@@ -147,15 +147,16 @@ async def execute_assignment(
 ) -> dict[str, Any]:
     """Execute a single distributed assignment and return a serializable result."""
     compiled_allowed = _compile_worker_allowed_hosts(allowed_hosts)
-    spec_host = assignment.task_spec.get("host")
-    if lock_host and spec_host:
+    if lock_host and any(
+        assignment.task_spec.get(k) for k in ("host", "ollama_host", "vllm_host", "gateway_url")
+    ):
         raise PermissionError("worker --lock-host forbids caller host overrides")
-    effective_host = spec_host if isinstance(spec_host, str) and spec_host else host
-    _check_worker_outbound(effective_host, label="host", compiled_allowed=compiled_allowed)
-    settings = settings or load_settings()
     pinned_provider, pinned_model = _pinned_execution(assignment.task_spec)
     provider_name = pinned_provider or provider_name
     model = pinned_model or model
+    effective_host = _parse_run_request_host(assignment.task_spec, provider_name) or host
+    _check_worker_outbound(effective_host, label="host", compiled_allowed=compiled_allowed)
+    settings = settings or load_settings()
     if compiled_allowed is not None:
         eff_resolved = resolve_provider_endpoint(
             provider_name, effective_host, settings, host_label="host"

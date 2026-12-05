@@ -137,6 +137,84 @@ def test_fetch_artifact_unknown_source():
         asyncio.run(fetch_artifact(target))
 
 
+def test_fetch_artifact_file_reads_bounded_slice(tmp_path, monkeypatch):
+    import asyncio
+
+    from atomics.probe.config import ProbeTarget
+    from atomics.probe.connectors import fetch_artifact
+
+    f = tmp_path / "huge.log"
+    f.write_bytes(b"A" * 1024)
+
+    def _forbid_read_bytes(_self):
+        raise AssertionError("read_bytes() reads entire file into RAM before truncation")
+
+    monkeypatch.setattr(Path, "read_bytes", _forbid_read_bytes)
+    target = ProbeTarget(name="bounded", artifact_type="access-log", source="file", path=str(f))
+    out = asyncio.run(fetch_artifact(target, max_bytes=32))
+    assert out == "A" * 32
+
+
+def test_fetch_artifact_http_streams_bounded_and_sanitizes_errors(monkeypatch):
+    import asyncio
+
+    import httpx
+
+    from atomics.probe.config import ProbeTarget
+    from atomics.probe.connectors import ProbeConnectorError, fetch_artifact
+
+    chunks_read = 0
+
+    async def _handler(request: httpx.Request) -> httpx.Response:
+        if "fail" in str(request.url):
+            raise httpx.ConnectError(
+                "Auth failed Bearer sk-live-secret-token12345 at https://u:p@gw.example",
+                request=request,
+            )
+
+        class _InfiniteStream(httpx.AsyncByteStream):
+            async def __aiter__(self):
+                nonlocal chunks_read
+                for _ in range(100):
+                    chunks_read += 1
+                    yield b"X" * 16
+
+        return httpx.Response(200, stream=_InfiniteStream())
+
+    transport = httpx.MockTransport(_handler)
+    real_client = httpx.AsyncClient
+    monkeypatch.setattr(
+        httpx,
+        "AsyncClient",
+        lambda **kw: real_client(
+            transport=transport, **{k: v for k, v in kw.items() if k != "transport"}
+        ),
+    )
+
+    ok_target = ProbeTarget(
+        name="streamed",
+        artifact_type="api-response",
+        source="http",
+        url="http://localhost:8080/ok",
+    )
+    out = asyncio.run(fetch_artifact(ok_target, max_bytes=24))
+    assert out == "X" * 24
+    assert chunks_read == 2  # stops streaming as soon as max_bytes is satisfied
+
+    err_target = ProbeTarget(
+        name="err",
+        artifact_type="api-response",
+        source="http",
+        url="http://localhost:8080/fail",
+    )
+    with pytest.raises(ProbeConnectorError) as exc_info:
+        asyncio.run(fetch_artifact(err_target, max_bytes=24))
+    msg = str(exc_info.value)
+    assert "sk-live-secret-token12345" not in msg
+    assert "u:p@" not in msg
+    assert "[REDACTED]" in msg
+
+
 # ── Checks ────────────────────────────────────────────────────────────────────
 
 

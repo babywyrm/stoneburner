@@ -1527,3 +1527,45 @@ class TestRemoteCodegenAndDefaultMetadataSsrf:
             await run_eval_suite(EvalRequest(suite="refusal", provider="vllm", budget_usd=1.0))
         assert exc_eval.value.status_code == 400
         assert "judge_provider required" in str(exc_eval.value.detail)
+
+    def test_battery_blocks_metadata_qa_file_host_without_allowed_hosts(
+        self, tmp_path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(
+            "atomics.benchmark.qa_runner.load_qa_suite",
+            lambda _p: ("m1", "http://169.254.169.254", []),
+        )
+        app = create_app(ServerSettings(api_keys={"k"}, db_path=tmp_path / "b.db"))
+        with TestClient(app, base_url="http://127.0.0.1") as tc:
+            res = tc.post(
+                "/api/v1/batteries",
+                json={"name": "desk-pass", "provider": "ollama", "budget_usd": 1.0},
+                headers={"X-API-Key": "k"},
+            )
+            assert res.status_code == 403, res.text
+
+    def test_ready_sanitizes_database_error_detail(
+        self, tmp_path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        app = create_app(ServerSettings(api_keys={"k"}, db_path=tmp_path / "r.db"))
+        with TestClient(app, base_url="http://127.0.0.1") as tc:
+            monkeypatch.setattr(
+                app.state.coordinator,
+                "_conn",
+                type(
+                    "_BadConn",
+                    (),
+                    {
+                        "execute": lambda self, _q: (_ for _ in ()).throw(
+                            RuntimeError("db failed password=supersecret at https://u:p@db.local")
+                        ),
+                        "close": lambda self: None,
+                    },
+                )(),
+            )
+            res = tc.get("/api/v1/ready")
+            assert res.status_code == 503
+            detail = res.json()["checks"][0]["detail"]
+            assert "supersecret" not in detail
+            assert "u:p@" not in detail
+            assert "[REDACTED]" in detail

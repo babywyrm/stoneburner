@@ -948,3 +948,45 @@ async def test_distributed_task_specs_and_worker_forward_thinking_and_effort(mon
     assert seen_engine["thinking"] is True
     assert seen_engine["effort"] == "high"
     assert seen_engine["reasoning_mode"] == "pro"
+
+
+@pytest.mark.asyncio
+async def test_distributed_split_forwards_provider_specific_hosts_and_enforces_lock_host(
+    monkeypatch,
+):
+    from types import SimpleNamespace
+
+    from atomics.distributed.models import TaskAssignment
+    from atomics.distributed.routes import _build_task_specs
+    from atomics.distributed.worker_runner import execute_assignment
+
+    vllm_specs = _build_task_specs(
+        {
+            "tier": "ez",
+            "iterations": 1,
+            "provider": "vllm",
+            "vllm_host": "http://127.0.0.1:8000",
+        }
+    )
+    assert vllm_specs[0].get("vllm_host") == "http://127.0.0.1:8000"
+
+    seen_provider: dict[str, object] = {}
+
+    def fake_make_provider(name, model, host, settings, **kwargs):
+        seen_provider["name"] = name
+        seen_provider["host"] = host
+        seen_provider["vllm_host"] = kwargs.get("vllm_host")
+        return SimpleNamespace(name=name)
+
+    async def fake_execute_task(_task, _prompt, **_kwargs):
+        return {"ok": True}
+
+    monkeypatch.setattr("atomics.distributed.worker_runner.make_provider", fake_make_provider)
+    monkeypatch.setattr("atomics.distributed.worker_runner.execute_task", fake_execute_task)
+
+    assignment = TaskAssignment(assignment_id="a-vllm", job_id="j-vllm", task_spec=vllm_specs[0])
+    await execute_assignment(assignment)
+    assert seen_provider["vllm_host"] == "http://127.0.0.1:8000"
+
+    with pytest.raises(PermissionError, match="lock-host"):
+        await execute_assignment(assignment, lock_host=True)

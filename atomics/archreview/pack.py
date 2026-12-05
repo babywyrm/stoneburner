@@ -27,6 +27,18 @@ _DEFAULT_EXCLUDE = (
     "**/.env.*",
     "**/*.pem",
     "**/*.key",
+    "**/*.p12",
+    "**/*.pfx",
+    "**/*.jks",
+    "**/*.kdbx",
+    "**/id_rsa*",
+    "**/id_ed25519*",
+    "**/id_ecdsa*",
+    "**/*.db",
+    "**/*.sqlite",
+    "**/*.sqlite3",
+    "**/*.db-wal",
+    "**/*.db-shm",
     "**/*.min.js",
     "**/*.map",
     "**/*.lock",
@@ -131,8 +143,10 @@ def build_pack(repo_path: Path, cfg: TierConfig) -> EvidencePack:
     truncated = False
     packed = 0
     for rel in files:
+        max_file_chars = max(0, budget_chars - used) + 1
         try:
-            body = (repo_path / rel).read_text(errors="replace")
+            with (repo_path / rel).open(encoding="utf-8", errors="replace") as fh:
+                body = fh.read(max_file_chars)
         except OSError:
             continue
         block = f"\n=== {rel} ===\n{body}\n"

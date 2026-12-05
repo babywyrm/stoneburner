@@ -120,6 +120,7 @@ class JobManager:
         max_active_per_caller: int = DEFAULT_MAX_ACTIVE_PER_CALLER,
         max_spend_usd_per_caller: float | None = None,
         db_path: Path | None = None,
+        extra_active_counts: Callable[[str], tuple[int, int]] | None = None,
     ) -> None:
         if max_active < 1:
             raise ValueError(f"max_active must be positive, got {max_active}")
@@ -140,6 +141,7 @@ class JobManager:
         self.max_retained = max_retained
         self.max_active_per_caller = max_active_per_caller
         self.max_spend_usd_per_caller = max_spend_usd_per_caller
+        self._extra_active_counts = extra_active_counts
         self._caller_spend: dict[str, float] = {}
         self._repo: MetricsRepository | None = (
             MetricsRepository(db_path) if db_path is not None else None
@@ -207,13 +209,17 @@ class JobManager:
         request: dict[str, Any] | None = None,
         progress: dict[str, Any] | None = None,
     ) -> str:
-        if self.active_count >= self.max_active:
+        extra_total, extra_caller = (
+            self._extra_active_counts(owner) if self._extra_active_counts is not None else (0, 0)
+        )
+        total_active = self.active_count + extra_total
+        if total_active >= self.max_active:
             raise TooManyActiveJobsError(
-                f"{self.active_count} jobs already running (limit {self.max_active})"
+                f"{total_active} jobs already running (limit {self.max_active})"
             )
         # Checked after the global limit so a busy server reports the real
         # reason rather than blaming the caller for someone else's load.
-        held = self.active_count_for(owner)
+        held = self.active_count_for(owner) + extra_caller
         if held >= self.max_active_per_caller:
             raise CallerQuotaExceededError(
                 f"caller already has {held} jobs running "

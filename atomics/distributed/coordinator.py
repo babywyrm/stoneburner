@@ -65,7 +65,9 @@ class Coordinator:
         try:
             self._conn.execute("SELECT 1").fetchone()
         except Exception as exc:
-            return f"{type(exc).__name__}: {exc}"
+            from atomics.validation import sanitize_error
+
+            return f"{type(exc).__name__}: {sanitize_error(exc)}"
         return None
 
     def register_worker(self, req: WorkerRegisterRequest) -> Worker:

@@ -463,3 +463,54 @@ class TestPerCallerRateLimitAndDistributedQuota:
             global_blocked = client.post("/api/v1/distributed/runs", json=payload, headers=bob)
             assert global_blocked.status_code == 429
             assert "limit 3" in global_blocked.json()["detail"]
+
+    def test_in_memory_submissions_honor_active_distributed_job_quotas(self, tmp_path, monkeypatch):
+        import asyncio
+
+        app = create_app(
+            ServerSettings(
+                api_keys={ALICE, BOB},
+                db_path=tmp_path / "dist_sym.db",
+                max_active_jobs=3,
+                max_active_jobs_per_caller=2,
+            )
+        )
+        gate = asyncio.Event()
+
+        async def _park_run(*_args, **_kwargs):
+            await gate.wait()
+            return {"run_id": "r1"}
+
+        monkeypatch.setattr("atomics.api.routes.run_benchmark_from_request", _park_run)
+        dist_payload = {"mode": "split", "run_request": {"provider": "ollama", "iterations": 1}}
+        mem_payload = {"provider": "ollama", "iterations": 1, "interval": 0}
+        alice, bob = {"X-API-Key": ALICE}, {"X-API-Key": BOB}
+
+        with TestClient(app, base_url="http://127.0.0.1") as client:
+            assert (
+                client.post(
+                    "/api/v1/distributed/runs", json=dist_payload, headers=alice
+                ).status_code
+                == 202
+            )
+            assert (
+                client.post(
+                    "/api/v1/distributed/runs", json=dist_payload, headers=alice
+                ).status_code
+                == 202
+            )
+
+            # Submitting an in-memory job after 2 distributed jobs must hit Alice's limit (2).
+            alice_mem = client.post("/api/v1/runs", json=mem_payload, headers=alice)
+            assert alice_mem.status_code == 429
+            assert "per-caller limit 2" in alice_mem.json()["detail"]
+
+            # Bob can take the 3rd global slot with an in-memory job.
+            bob_ok = client.post("/api/v1/runs", json=mem_payload, headers=bob)
+            assert bob_ok.status_code == 202
+
+            # Global limit (3) now blocks a 2nd in-memory job from Bob.
+            bob_blocked = client.post("/api/v1/runs", json=mem_payload, headers=bob)
+            assert bob_blocked.status_code == 429
+            assert "limit 3" in bob_blocked.json()["detail"]
+            gate.set()

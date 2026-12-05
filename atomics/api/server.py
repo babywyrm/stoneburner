@@ -35,12 +35,21 @@ logger = logging.getLogger(__name__)
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     settings: ServerSettings = app.state.settings
+    coordinator = Coordinator(
+        init_db(settings.db_path),
+        worker_absent_after_seconds=settings.worker_absent_after_seconds,
+    )
+    app.state.coordinator = coordinator
     app.state.job_manager = JobManager(
         max_active=settings.max_active_jobs,
         max_retained=settings.max_retained_jobs,
         max_active_per_caller=settings.max_active_jobs_per_caller,
         max_spend_usd_per_caller=settings.max_spend_usd_per_caller,
         db_path=settings.db_path,
+        extra_active_counts=lambda owner: (
+            coordinator.active_job_count(),
+            coordinator.active_job_count_for(owner),
+        ),
     )
     app.state.rate_limiter = CallerRateLimiter(settings.max_requests_per_minute_per_caller)
     if settings.no_auth:
@@ -57,10 +66,6 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
                 "worker credential also authorizes run and eval submission."
             )
         app.state.worker_auth = WorkerAuth(set(settings.effective_worker_keys))
-    app.state.coordinator = Coordinator(
-        init_db(settings.db_path),
-        worker_absent_after_seconds=settings.worker_absent_after_seconds,
-    )
     yield
     # Shutdown: cancel any running jobs gracefully
     manager: JobManager = app.state.job_manager

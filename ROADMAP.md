@@ -309,6 +309,25 @@ major tag moved by the publish workflow.
       complete the 5-pass `gemma4:26b` (`28/28`, `94.0%`) and `gemma4:31b`
       (`5/5` `tdi`, `85.0%`) baselines in `docs/LEADERBOARD.md`.
 
+## 0.54.0 — SSRF/URL canonicalization, symmetric job quotas, and bounded I/O
+
+- [x] Reject internal whitespace and ASCII control bytes in
+      `validate_endpoint_url()`, canonicalize POSIX `inet_aton` non-standard
+      IPv4 forms (`decimal`, `hex`, `octal`, and classful `a.b`) plus block
+      `0.0.0.0/8` in `is_metadata_or_link_local_endpoint()`, and redact URL
+      basic-auth userinfo (`https://user:pass@host`) in `sanitize_error()`.
+- [x] Enforce `max_active_jobs` and `max_active_jobs_per_caller` symmetrically
+      across `JobManager.submit()` and `Coordinator` distributed runs regardless
+      of submission order, validate `qa` step hosts on `POST /api/v1/batteries`
+      even when `--allowed-hosts` is unset, sanitize unauthenticated
+      `/api/v1/ready` database failure details, and forward `ollama_host`,
+      `vllm_host`, and `gateway_url` (plus `--lock-host` checks) in `split` and
+      `fleet` distributed task specs.
+- [x] Bound file and HTTP streaming reads (`max_bytes`) and sanitize HTTP
+      connector errors in `atomics/probe/connectors.py`, and exclude SSH keys,
+      PKCS#12/KeePass keystores, and SQLite databases while bounding per-file
+      reads in `atomics/archreview/pack.py`.
+
 ## Empirical Baselines
 
 - **Reference judge (`gemma4:26b`).** A red/blue study on six local models

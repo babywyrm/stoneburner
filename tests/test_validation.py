@@ -45,6 +45,34 @@ class TestValidateEndpointUrl:
         with pytest.raises(ValueError, match="--ollama-host"):
             validate_endpoint_url("ftp://x", label="--ollama-host")
 
+    @pytest.mark.parametrize(
+        "bad_url",
+        [
+            "http://localhost:11434\r\nX-Injected: 1",
+            "http://localhost:11434/api\x00evil",
+            "http://localhost:11434 /api/tags",
+            "http://localhost:11434/\x7f",
+        ],
+    )
+    def test_rejects_internal_whitespace_and_control_chars(self, bad_url: str):
+        with pytest.raises(ValueError, match="whitespace or control"):
+            validate_endpoint_url(bad_url)
+
+    @pytest.mark.parametrize(
+        "ssrf_url",
+        [
+            "http://2852039166",
+            "http://0xa9fea9fe",
+            "http://0251.0376.0251.0376",
+            "http://169.254.43518",
+            "http://0.0.0.1:11434",
+        ],
+    )
+    def test_blocks_noncanonical_ipv4_metadata_and_this_network(self, ssrf_url: str):
+        from atomics.validation import is_metadata_or_link_local_endpoint
+
+        assert is_metadata_or_link_local_endpoint(ssrf_url) is True
+
 
 class TestSanitizeError:
     def test_strips_bearer_token(self):
@@ -168,3 +196,10 @@ class TestSanitizeError:
         exc = ConnectionError()
         result = sanitize_error(exc)
         assert "ConnectionError" in result
+
+    def test_strips_url_basic_auth_userinfo(self):
+        exc = RuntimeError("ConnectError at https://admin:s3cr3tPass!@gateway.example.com/v1/chat")
+        result = sanitize_error(exc)
+        assert "s3cr3tPass!" not in result
+        assert "admin:" not in result
+        assert "https://[REDACTED]@gateway.example.com/v1/chat" in result

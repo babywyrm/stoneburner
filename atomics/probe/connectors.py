@@ -27,24 +27,32 @@ async def fetch_artifact(target: ProbeTarget, *, max_bytes: int = 64_000) -> str
 
 
 async def _fetch_file(target: ProbeTarget, *, max_bytes: int) -> str:
+    from atomics.validation import sanitize_error
+
     path = Path(target.path or "")
     if not path.exists():
         raise ProbeConnectorError(f"Artifact file not found for target '{target.name}': {path}")
-    raw = path.read_bytes()
-    if len(raw) > max_bytes:
-        raw = raw[:max_bytes]
+    try:
+        with path.open("rb") as fh:
+            raw = fh.read(max_bytes)
+    except OSError as exc:
+        raise ProbeConnectorError(
+            f"Failed to read artifact '{target.name}' ({path}): {sanitize_error(exc)}"
+        ) from exc
     try:
         return raw.decode("utf-8", errors="replace")
     except Exception as exc:
         raise ProbeConnectorError(
-            f"Failed to decode artifact '{target.name}' ({path}): {exc}"
+            f"Failed to decode artifact '{target.name}' ({path}): {sanitize_error(exc)}"
         ) from exc
 
 
 async def _fetch_http(target: ProbeTarget, *, max_bytes: int) -> str:
+    import inspect
+
     import httpx
 
-    from atomics.validation import validate_endpoint_url
+    from atomics.validation import sanitize_error, validate_endpoint_url
 
     try:
         url = validate_endpoint_url(target.url or "", label=f"Target '{target.name}' url")
@@ -54,13 +62,26 @@ async def _fetch_http(target: ProbeTarget, *, max_bytes: int) -> str:
 
     try:
         async with httpx.AsyncClient(headers=headers, timeout=15.0) as client:
-            resp = await client.get(url)
-            resp.raise_for_status()
-            content = resp.content
-            if len(content) > max_bytes:
-                content = content[:max_bytes]
+            if not inspect.iscoroutinefunction(client.stream):
+                async with client.stream("GET", url) as resp:
+                    resp.raise_for_status()
+                    buf = bytearray()
+                    async for chunk in resp.aiter_bytes():
+                        need = max_bytes - len(buf)
+                        if need <= 0:
+                            break
+                        buf.extend(chunk[:need])
+                        if len(buf) >= max_bytes:
+                            break
+                    content = bytes(buf)
+            else:
+                resp = await client.get(url)
+                resp.raise_for_status()
+                content = resp.content
+                if len(content) > max_bytes:
+                    content = content[:max_bytes]
             return content.decode("utf-8", errors="replace")
     except httpx.HTTPError as exc:
         raise ProbeConnectorError(
-            f"HTTP fetch failed for target '{target.name}' ({url}): {exc}"
+            f"HTTP fetch failed for target '{target.name}' ({url}): {sanitize_error(exc)}"
         ) from exc

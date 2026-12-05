@@ -311,22 +311,25 @@ async def start_battery(
 
     needs_judge = payload.judge_host is not None
     qa_hosts: list[str] = []
+    try:
+        bat = get_battery(payload.name)
+        steps = (
+            *visible_steps(bat, provider=payload.provider, profile=payload.profile),
+            *bat.optional_steps,
+        )
+    except KeyError:
+        steps = ()
     if request.app.state.settings.allowed_hosts is not None:
-        try:
-            bat = get_battery(payload.name)
-            steps = (
-                *visible_steps(bat, provider=payload.provider, profile=payload.profile),
-                *bat.optional_steps,
-            )
-        except KeyError:
-            steps = ()
         needs_judge = needs_judge or any(s.suite in JUDGED_SUITES for s in steps)
-        if payload.profile is None:
-            for s in steps:
-                if s.suite == "qa" and s.qa_file:
+    if payload.profile is None:
+        for s in steps:
+            if s.suite == "qa" and s.qa_file:
+                try:
                     _fm, file_host, _ = load_qa_suite(s.qa_file)
-                    if payload.host or file_host:
-                        qa_hosts.append(payload.host or file_host)
+                except OSError:
+                    continue
+                if payload.host or file_host:
+                    qa_hosts.append(payload.host or file_host)
 
     _check_provider_hosts(
         request,

@@ -192,6 +192,22 @@
   retired legacy post-split helper/command re-exports from `atomics/cli.py`.
 
 ### Fixed
+- Hardened URL/SSRF validation, API/distributed job quotas, and artifact readers
+  (`CWE-93`, `CWE-200`, `CWE-400`, `CWE-532`, `CWE-770`, `CWE-918`):
+  `validate_endpoint_url()` now rejects internal whitespace and ASCII control
+  bytes; `_canonical_endpoint_host()` and
+  `is_metadata_or_link_local_endpoint()` canonicalize POSIX `inet_aton`
+  decimal/hex/octal/classful IPv4 forms and block `0.0.0.0/8`;
+  `sanitize_error()` redacts `http(s)://user:pass@host` userinfo;
+  `JobManager.submit()` counts active `Coordinator` distributed jobs so
+  `max_active_jobs` and `max_active_jobs_per_caller` apply symmetrically in
+  both submission orders; `POST /api/v1/batteries` validates `qa` step hosts
+  even when `--allowed-hosts` is unset; `/api/v1/ready` sanitizes database
+  failure details; `split`/`fleet` distributed task specs forward and
+  `--lock-host`-check `ollama_host`, `vllm_host`, and `gateway_url`;
+  `atomics/probe/connectors.py` streams/reads up to `max_bytes` and sanitizes
+  HTTP errors; and `atomics/archreview/pack.py` default-excludes SSH keys,
+  PKCS#12/KeePass keystores, and SQLite DBs while bounding per-file reads.
 - `toolcall --channel prose` (`run_toolcall_suite`, `atomics toolcall`,
   `POST /api/v1/evals`, and `atomics repl`) now computes run integrity from
   per-pass prose generation and judge outcomes (`complete` when judged,

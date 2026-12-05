@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import ipaddress
 import re
+import socket
 from collections.abc import Collection
 from dataclasses import dataclass
 from urllib.parse import urlparse
@@ -20,6 +21,9 @@ def validate_endpoint_url(url: str, *, label: str = "URL") -> str:
     url = url.strip().rstrip("/")
     if not url:
         raise ValueError(f"{label}: empty URL")
+
+    if any(ord(ch) <= 32 or ord(ch) == 127 for ch in url):
+        raise ValueError(f"{label}: URL must not contain whitespace or control characters")
 
     parsed = urlparse(url)
 
@@ -57,6 +61,7 @@ _CLOUD_METADATA_IPS: frozenset[ipaddress.IPv4Address | ipaddress.IPv6Address] = 
         ipaddress.ip_address("fd00:ec2::254"),
     }
 )
+_THIS_NETWORK = ipaddress.ip_network("0.0.0.0/8")
 
 
 def _canonical_endpoint_host(url: str, *, label: str = "host") -> str:
@@ -65,10 +70,14 @@ def _canonical_endpoint_host(url: str, *, label: str = "host") -> str:
     raw_host = (parsed.hostname or "").lower().rstrip(".")
     if not raw_host:
         raise ValueError(f"{label}: missing hostname")
+    ip: ipaddress.IPv4Address | ipaddress.IPv6Address
     try:
         ip = ipaddress.ip_address(raw_host)
     except ValueError:
-        return raw_host
+        try:
+            ip = ipaddress.IPv4Address(socket.inet_aton(raw_host))
+        except OSError:
+            return raw_host
     if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:
         ip = ip.ipv4_mapped
     return str(ip)
@@ -83,7 +92,12 @@ def is_metadata_or_link_local_endpoint(url: str, *, label: str = "host") -> bool
         ip = ipaddress.ip_address(host)
     except ValueError:
         return False
-    return ip.is_link_local or ip.is_unspecified or ip in _CLOUD_METADATA_IPS
+    return (
+        ip.is_link_local
+        or ip.is_unspecified
+        or (isinstance(ip, ipaddress.IPv4Address) and ip in _THIS_NETWORK)
+        or ip in _CLOUD_METADATA_IPS
+    )
 
 
 def parse_allowed_endpoint(url: str, *, label: str = "endpoint") -> AllowedEndpoint:
@@ -135,6 +149,7 @@ def is_endpoint_allowed(
     return False
 
 
+_URL_USERINFO_PATTERN = re.compile(r"(https?://)[^/\s:@]+:[^/\s@]+@", re.IGNORECASE)
 _TOKEN_PATTERNS = re.compile(
     r"(Bearer\s+\S+|sk-[a-zA-Z0-9_-]{10,}|ghp_[a-zA-Z0-9]{20,}|AKIA[A-Z0-9]{16})",
     re.IGNORECASE,
@@ -198,7 +213,8 @@ def sanitize_error(exc: BaseException) -> str:
     text to prevent accidental credential leakage into stored results or exports.
     """
     raw = str(exc) or repr(exc)
-    sanitized = _QUOTED_SECRET_PATTERN.sub(_redact_quoted_secret, raw)
+    sanitized = _URL_USERINFO_PATTERN.sub(r"\1[REDACTED]@", raw)
+    sanitized = _QUOTED_SECRET_PATTERN.sub(_redact_quoted_secret, sanitized)
     sanitized = _UNQUOTED_SECRET_PATTERN.sub(_redact_unquoted_secret, sanitized)
     sanitized = _TOKEN_PATTERNS.sub("[REDACTED]", sanitized)
     return sanitized[:500]

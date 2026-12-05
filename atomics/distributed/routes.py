@@ -63,7 +63,14 @@ def _build_task_specs(run_request: dict[str, Any]) -> list[dict[str, Any]]:
         run_request.get("thinking_budget"), bool
     ):
         extras["thinking_budget"] = run_request["thinking_budget"]
-    for str_key in ("effort", "reasoning_mode", "host"):
+    for str_key in (
+        "effort",
+        "reasoning_mode",
+        "host",
+        "ollama_host",
+        "vllm_host",
+        "gateway_url",
+    ):
         val = run_request.get(str_key)
         if isinstance(val, str) and val:
             extras[str_key] = val
