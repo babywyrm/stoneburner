@@ -600,3 +600,35 @@ async def test_hosted_chat_generate_surfaces_unrequested_tool_calls_in_text() ->
     resp = await prov.generate("weather?")
     assert len(resp.tool_calls) == 1
     assert resp.text == '[tool_call] get_weather({"city": "Paris"})'
+
+
+@pytest.mark.asyncio
+async def test_openai_compat_providers_handle_null_or_negative_usage() -> None:
+    from unittest.mock import AsyncMock, MagicMock
+
+    from atomics.providers.gemini import GeminiProvider
+    from atomics.providers.groq import GroqProvider
+    from atomics.providers.llamacpp import LlamaCppProvider
+    from atomics.providers.vllm import VllmProvider
+
+    for usage_payload in (None, {"prompt_tokens": -50, "completion_tokens": None}):
+        mock_response = MagicMock()
+        mock_response.raise_for_status = MagicMock()
+        mock_response.json.return_value = {
+            "choices": [{"message": {"content": "ok"}, "finish_reason": "stop"}],
+            "usage": usage_payload,
+        }
+        mock_client = AsyncMock()
+        mock_client.post = AsyncMock(return_value=mock_response)
+
+        for prov in (
+            GroqProvider(api_key="test-key", client=mock_client),
+            GeminiProvider(api_key="test-key", client=mock_client),
+            VllmProvider(base_url="http://fake:8000/v1", client=mock_client),
+            LlamaCppProvider(base_url="http://fake:8080/v1", client=mock_client),
+        ):
+            resp = await prov.generate("hi")
+            assert resp.input_tokens == 0
+            assert resp.output_tokens == 0
+            assert resp.total_tokens == 0
+            assert resp.estimated_cost_usd >= 0.0

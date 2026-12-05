@@ -521,3 +521,62 @@ def test_toolcall_prose_channel_completed_uses_resistance_label_and_non_inverted
         color=False,
     )
     assert "prose resisted 1.000 · any-run breach 0.150" in prose_slip
+
+
+def test_repl_display_strips_terminal_escape_sequences_and_handles_nonfinite_numbers() -> None:
+    from atomics.repl.display import (
+        format_fixture_row,
+        format_phase_row,
+        format_provider_test,
+        format_sample_row,
+        format_workers_list,
+    )
+
+    row_out = format_fixture_row(
+        {
+            "id": "tc-01",
+            "status": "ok",
+            "score": 1.0,
+            "tokens": 12,
+            "latency_ms": float("inf"),
+            "error": "boom \x1b]52;c;c2VjcmV0\x07 end",
+            "response": "evil \x1b[2J\rFAKE LINE",
+        },
+        color=True,
+        verbose=True,
+    )
+    assert "\x1b]52" not in row_out
+    assert "\x1b[2J" not in row_out
+    assert "\r" not in row_out
+    assert "\x1b[32m" in row_out  # intentional score ANSI preserved
+
+    pt_out = format_provider_test(
+        {
+            "ok": True,
+            "model": "m1\x1b[31m",
+            "latency_ms": float("nan"),
+            "response": "4\x1b]0;pwned\x07",
+            "input_tokens": 5,
+            "output_tokens": 1,
+        }
+    )
+    assert "\x1b" not in pt_out
+    assert "?ms" in pt_out
+
+    workers_out = format_workers_list(
+        {
+            "workers": [
+                {
+                    "worker_id": "w1",
+                    "status": "online",
+                    "labels": {"site": "lab\x1b[2J"},
+                }
+            ]
+        }
+    )
+    assert "\x1b" not in workers_out
+
+    assert "?s" not in format_sample_row(
+        {"elapsed_seconds": float("nan"), "aggregate_tps": float("inf"), "requests": 1}
+    )
+    assert "-" in format_phase_row({"concurrency": 2, "aggregate_tps": float("nan"), "requests": 4})

@@ -16,7 +16,13 @@ from typing import Any
 import httpx
 
 from atomics.providers._openai_compat import OpenAICompatibleTools
-from atomics.providers.base import BaseProvider, ChatMessage, ProviderResponse, compute_tps
+from atomics.providers.base import (
+    BaseProvider,
+    ChatMessage,
+    ProviderResponse,
+    compute_tps,
+    extract_openai_usage,
+)
 from atomics.providers.effort import apply_chat_effort, normalize_effort
 
 MODEL_PRICING: dict[str, tuple[float, float]] = {
@@ -140,17 +146,16 @@ class GeminiProvider(OpenAICompatibleTools, BaseProvider):
         data = response.json()
         choice = data["choices"][0] if data.get("choices") else {}
         text = choice.get("message", {}).get("content", "") or ""
-        usage = data.get("usage", {})
-        inp = usage.get("prompt_tokens", 0)
-        out = usage.get("completion_tokens", 0)
-        total = usage.get("total_tokens", inp + out)
+        inp, out, total, usage = extract_openai_usage(data)
 
         tps = compute_tps(out, latency_ms / 1000)
 
         thinking_tokens = 0
-        details = usage.get("completion_tokens_details", {})
-        if details:
-            thinking_tokens = details.get("reasoning_tokens", 0)
+        details = usage.get("completion_tokens_details") or {}
+        if isinstance(details, dict):
+            raw_think = details.get("reasoning_tokens", 0)
+            if isinstance(raw_think, int) and not isinstance(raw_think, bool) and raw_think > 0:
+                thinking_tokens = raw_think
 
         return ProviderResponse(
             text=text,

@@ -8,6 +8,7 @@ provider-switching layer (cloud, local, bedrock, openai).
 from __future__ import annotations
 
 import json
+import math
 import time
 from typing import Any
 
@@ -134,11 +135,33 @@ class BrainGatewayProvider(BaseProvider):
                     tag = prefix.strip("[]")
                     raise RuntimeError(f"brain-gateway backend unavailable ({tag})")
 
-        usage = inner.get("_usage", {})
-        inp = usage.get("input_tokens", 0)
-        out = usage.get("output_tokens", 0)
-        cost = usage.get("cost_usd", 0.0)
-        model_used = usage.get("model", effective_model or "unknown")
+        raw_usage = inner.get("_usage", {})
+        usage = raw_usage if isinstance(raw_usage, dict) else {}
+        raw_inp = usage.get("input_tokens", 0)
+        inp = (
+            max(0, int(raw_inp))
+            if isinstance(raw_inp, int | float)
+            and not isinstance(raw_inp, bool)
+            and math.isfinite(raw_inp)
+            else 0
+        )
+        raw_out = usage.get("output_tokens", 0)
+        out = (
+            max(0, int(raw_out))
+            if isinstance(raw_out, int | float)
+            and not isinstance(raw_out, bool)
+            and math.isfinite(raw_out)
+            else 0
+        )
+        raw_cost = usage.get("cost_usd", 0.0)
+        cost = (
+            max(0.0, float(raw_cost))
+            if isinstance(raw_cost, int | float)
+            and not isinstance(raw_cost, bool)
+            and math.isfinite(raw_cost)
+            else 0.0
+        )
+        model_used = str(usage.get("model", effective_model or "unknown"))
 
         tps = compute_tps(out, latency_ms / 1000)
 

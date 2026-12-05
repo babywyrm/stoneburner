@@ -192,3 +192,19 @@ def test_compare_and_recent_runs_use_server_settings_db_path(tmp_path, monkeypat
     assert [r["run_id"] for r in runs_resp.json()["runs"]] == ["srv-run-1"]
     assert cmp_resp.status_code == 200
     assert [r["group_key"] for r in cmp_resp.json()["rows"]] == ["ollama"]
+
+
+def test_compare_rejects_nonpositive_since_hours_and_validates_repo_guard(client, tmp_path):
+    from atomics.storage.repository import MetricsRepository
+
+    assert client.get("/api/v1/compare?since_hours=-5").status_code == 422
+    assert client.get("/api/v1/compare?since_hours=0").status_code == 422
+
+    repo = MetricsRepository(tmp_path / "cmp.db")
+    try:
+        with pytest.raises(ValueError, match="since_hours"):
+            repo.compare_providers(since_hours=-1.0)
+        with pytest.raises(ValueError, match="since_hours"):
+            repo.get_runs_by_provider(since_hours=float("nan"))
+    finally:
+        repo.close()

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import time
 from collections import deque
 from dataclasses import dataclass
@@ -59,9 +60,21 @@ class RateBudgetGuard:
 
     def record_request(self, tokens: int, cost: float, success: bool) -> None:
         now = time.monotonic()
+        safe_tokens = (
+            max(0, int(tokens))
+            if isinstance(tokens, int | float)
+            and not isinstance(tokens, bool)
+            and math.isfinite(tokens)
+            else 0
+        )
+        safe_cost = (
+            max(0.0, float(cost))
+            if isinstance(cost, int | float) and not isinstance(cost, bool) and math.isfinite(cost)
+            else 0.0
+        )
         self._request_timestamps.append(now)
-        self._hourly_tokens.append((now, tokens))
-        self._total_cost += cost
+        self._hourly_tokens.append((now, safe_tokens))
+        self._total_cost += safe_cost
 
         if success:
             self._consecutive_errors = 0

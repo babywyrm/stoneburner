@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from typing import Any
 
 from atomics.reporting.stats import percentile as _percentile
@@ -16,6 +17,8 @@ class AnalyticsMixin(RepositoryBase):
         `2026-08-15T14:00:00+00:00` is not compared to `2026-08-15 15:00:00`
         (where `T` sorts after space and a 25-hour-old row looks recent).
         """
+        if hours < 1:
+            raise ValueError("hours must be at least 1")
         cutoff = f"-{hours}"
         rows = self._conn.execute(
             """
@@ -100,6 +103,8 @@ class AnalyticsMixin(RepositoryBase):
         clauses: list[str] = []
         params: list[object] = []
         if since_hours is not None:
+            if not (math.isfinite(since_hours) and since_hours > 0):
+                raise ValueError("since_hours must be positive and finite")
             clauses.append("started_at >= strftime('%Y-%m-%dT%H:%M:%S', 'now', ? || ' hours')")
             params.append(f"-{since_hours}")
         if suite is not None:
@@ -135,6 +140,8 @@ class AnalyticsMixin(RepositoryBase):
         clauses: list[str] = []
         params: list[object] = []
         if since_hours is not None:
+            if not (math.isfinite(since_hours) and since_hours > 0):
+                raise ValueError("since_hours must be positive and finite")
             clauses.append("started_at >= strftime('%Y-%m-%dT%H:%M:%S', 'now', ? || ' hours')")
             params.append(f"-{since_hours}")
         if tier is not None:

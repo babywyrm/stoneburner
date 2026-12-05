@@ -17,7 +17,13 @@ import httpx
 
 from atomics.providers._openai_compat import OpenAICompatibleTools
 from atomics.providers._tool_dialects import parse_openai_tool_calls
-from atomics.providers.base import BaseProvider, ChatMessage, ProviderResponse, compute_tps
+from atomics.providers.base import (
+    BaseProvider,
+    ChatMessage,
+    ProviderResponse,
+    compute_tps,
+    extract_openai_usage,
+)
 from atomics.providers.effort import apply_chat_effort, normalize_effort
 from atomics.providers.toolcalls import append_unrequested_tool_calls
 
@@ -153,11 +159,7 @@ class LlamaCppProvider(OpenAICompatibleTools, BaseProvider):
         message = choice.get("message") or {}
         tool_calls = parse_openai_tool_calls(message)
         text = append_unrequested_tool_calls(message.get("content") or "", tool_calls)
-        usage = data.get("usage", {})
-
-        inp = usage.get("prompt_tokens", 0)
-        out = usage.get("completion_tokens", 0)
-        total = usage.get("total_tokens", inp + out)
+        inp, out, total, _ = extract_openai_usage(data)
 
         tps = compute_tps(out, latency_ms / 1000)
 

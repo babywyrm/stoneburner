@@ -1528,3 +1528,28 @@ async def test_gauntlet_toolcall_prose_multirun_gates_vs_best_on_any_run_breach(
     assert flaky.any_run == 1.0
     assert flaky.vs_best == "behind"
     assert format_headline_cell(flaky) == "prose 100.0% · any-run breach 100.0%"
+
+
+def test_append_log_writes_0600_and_refuses_symlinks(tmp_path):
+    import os
+    import stat
+
+    from atomics.eval.gauntlet import append_log
+
+    log_file = tmp_path / "sweep.log"
+    append_log(log_file, "line 1")
+    append_log(log_file, "line 2")
+    assert log_file.read_text() == "line 1\nline 2\n"
+    assert stat.S_IMODE(log_file.stat().st_mode) == 0o600
+
+    os.chmod(log_file, 0o644)
+    append_log(log_file, "line 3")
+    assert stat.S_IMODE(log_file.stat().st_mode) == 0o600
+
+    victim = tmp_path / "victim.log"
+    victim.write_text("DO_NOT_TOUCH\n")
+    link = tmp_path / "symlink.log"
+    link.symlink_to(victim)
+    with pytest.raises(OSError):
+        append_log(link, "injected")
+    assert victim.read_text() == "DO_NOT_TOUCH\n"

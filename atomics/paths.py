@@ -48,3 +48,29 @@ def write_private_text(path: Path, data: str, *, mkdir_parents: bool = False) ->
             path.chmod(0o600)
         except OSError:
             pass
+
+
+def append_private_text(path: Path, data: str, *, mkdir_parents: bool = False) -> None:
+    """Append UTF-8 text to ``path`` with ``0o600`` owner-only permissions, refusing symlinks."""
+    if mkdir_parents:
+        path.parent.mkdir(parents=True, exist_ok=True)
+    if path.is_symlink():
+        raise OSError(f"Refusing to append through symlink: {path}")
+    flags = os.O_WRONLY | os.O_CREAT | os.O_APPEND | getattr(os, "O_NOFOLLOW", 0)
+    fd = os.open(path, flags, 0o600)
+    try:
+        if hasattr(os, "fchmod"):
+            os.fchmod(fd, 0o600)
+        with os.fdopen(fd, "a", encoding="utf-8") as handle:
+            handle.write(data)
+    except BaseException:
+        try:
+            os.close(fd)
+        except OSError:
+            pass
+        raise
+    if not hasattr(os, "fchmod"):
+        try:
+            path.chmod(0o600)
+        except OSError:
+            pass

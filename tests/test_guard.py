@@ -131,3 +131,17 @@ def test_guard_prune_old_timestamps():
     g.can_proceed()
     assert len(g._request_timestamps) < old_req_len
     assert len(g._hourly_tokens) < old_tok_len
+
+
+def test_guard_rejects_nan_and_negative_cost_or_token_poisoning():
+    g = RateBudgetGuard(GuardConfig(budget_limit_usd=1.0, max_tokens_per_hour=100))
+    g.record_request(60, 0.80, True)
+    # Malicious/buggy upstream reporting NaN or negative cost/tokens must not
+    # poison total_cost into NaN or credit back spend/tokens.
+    g.record_request(-10_000, float("nan"), True)
+    g.record_request(-10_000, -50.0, True)
+    assert g.total_cost == 0.80
+    g.record_request(50, 0.25, True)
+    allowed, reason = g.can_proceed()
+    assert allowed is False
+    assert "budget exhausted" in reason

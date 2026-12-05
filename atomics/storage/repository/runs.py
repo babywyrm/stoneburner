@@ -105,6 +105,8 @@ class RunsMixin(RepositoryBase):
         clauses: list[str] = []
         params: list[object] = []
         if since_hours is not None:
+            if not (math.isfinite(since_hours) and since_hours > 0):
+                raise ValueError("since_hours must be positive and finite")
             clauses.append("started_at >= strftime('%Y-%m-%dT%H:%M:%S', 'now', ? || ' hours')")
             params.append(f"-{since_hours}")
         where = f"WHERE {' AND '.join(clauses)}" if clauses else ""

@@ -342,6 +342,21 @@ major tag moved by the publish workflow.
       regex compilation upfront as `QAError` in `load_qa_suite()`, and cap
       `codegen` sandbox exception details at `4,096` chars.
 
+## 0.56.0 — Budget-guard sanitization, private sweep logs, and REPL terminal hardening
+
+- [x] Clamp non-finite and negative token/spend counters in
+      `RateBudgetGuard.record_request()`, `BrainGatewayProvider.generate()`,
+      and `extract_openai_usage()` (`_openai_compat`, `vllm`, `llamacpp`,
+      `gemini`) so upstream `null`, negative, or `NaN` usage payloads cannot
+      poison `EvalBudget` or crash response parsing.
+- [x] Write `atomics sweep --log` entries through symlink-refusing `0o600`
+      `append_private_text()` (`atomics/paths.py`, `atomics/eval/gauntlet.py`)
+      and bound/validate `since_hours` (`gt=0, le=87600`) and query string
+      lengths on `GET /api/v1/compare` and `MetricsRepository`.
+- [x] Strip OSC/CSI/C0/C1 terminal control sequences from untrusted model,
+      error, and worker fields and guard non-finite numeric formatters in
+      `atomics/repl/display.py`.
+
 ## Empirical Baselines
 
 - **Reference judge (`gemma4:26b`).** A red/blue study on six local models

@@ -192,6 +192,18 @@
   retired legacy post-split helper/command re-exports from `atomics/cli.py`.
 
 ### Fixed
+- Hardened spend/token budget accounting, sweep log permissions, `/compare`
+  window validation, and REPL terminal output (`CWE-20`, `CWE-59`, `CWE-150`,
+  `CWE-276`, `CWE-682`): `RateBudgetGuard.record_request()`,
+  `BrainGatewayProvider.generate()`, and `extract_openai_usage()`
+  (`_openai_compat`, `vllm`, `llamacpp`, `gemini`) now clamp `null`, negative,
+  and non-finite token/cost counters instead of poisoning `total_cost` into
+  `NaN` or raising `AttributeError` on `"usage": null`; `append_log()` writes
+  through `0o600`, symlink-refusing `append_private_text()`; `GET /api/v1/compare`
+  and `MetricsRepository` reject non-positive or non-finite `since_hours` and
+  bound `tier` / `category` query lengths; and `atomics/repl/display.py` strips
+  OSC/CSI/C0/C1 terminal escape sequences from untrusted fields while guarding
+  `NaN`/`inf` numeric formatting.
 - Hardened private file writes, webhook/CSV exports, path-ID containment, and
   `ProfileProvider` throughput reporting (`CWE-22`, `CWE-59`, `CWE-400`,
   `CWE-532`, `CWE-918`, `CWE-1236`): `write_private_text()` now refuses symlink

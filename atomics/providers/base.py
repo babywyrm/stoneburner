@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from abc import ABC, abstractmethod
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
@@ -72,6 +73,23 @@ class ProviderResponse:
             self.finish_reason = self.outcome.finish_reason
         elif self.finish_reason != self.outcome.finish_reason:
             raise ValueError("finish_reason conflicts with outcome.finish_reason")
+
+
+def _safe_nonneg_int(value: object, *, default: int = 0) -> int:
+    if isinstance(value, int | float) and not isinstance(value, bool) and math.isfinite(value):
+        return max(0, int(value))
+    return default
+
+
+def extract_openai_usage(data: Mapping[str, Any]) -> tuple[int, int, int, dict[str, Any]]:
+    """Extract sanitized ``(input_tokens, output_tokens, total_tokens, usage_dict)``."""
+    raw_usage = data.get("usage")
+    usage: dict[str, Any] = raw_usage if isinstance(raw_usage, dict) else {}
+    inp = _safe_nonneg_int(usage.get("prompt_tokens", 0))
+    out = _safe_nonneg_int(usage.get("completion_tokens", 0))
+    raw_total = usage.get("total_tokens")
+    total = inp + out if raw_total is None else _safe_nonneg_int(raw_total, default=inp + out)
+    return inp, out, total, usage
 
 
 def compute_tps(output_tokens: int, seconds: float) -> float | None:

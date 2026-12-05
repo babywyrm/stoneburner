@@ -442,9 +442,9 @@ def write_status(path: Path, progress: GauntletProgress) -> None:
 def append_log(path: Path | None, line: str) -> None:
     if path is None:
         return
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("a", encoding="utf-8") as handle:
-        handle.write(line.rstrip() + "\n")
+    from atomics.paths import append_private_text
+
+    append_private_text(path, line.rstrip() + "\n", mkdir_parents=True)
 
 
 def _now() -> str:

@@ -7,6 +7,8 @@ so tests and redirected stdout stay plain.
 from __future__ import annotations
 
 import json
+import math
+import re
 from collections.abc import Callable, Mapping
 from typing import Any
 
@@ -15,6 +17,20 @@ _RED = "\033[31m"
 _YELLOW = "\033[33m"
 _GREEN = "\033[32m"
 _DIM = "\033[2m"
+_TERM_ESCAPE_RE = re.compile(
+    r"\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)"
+    r"|\x1b\[[0-?]*[ -/]*[@-~]"
+    r"|\x9b[0-?]*[ -/]*[@-~]"
+    r"|[\x00-\x08\x0b-\x1f\x7f-\x9f]"
+)
+
+
+def _clean_term(value: object) -> str:
+    return _TERM_ESCAPE_RE.sub("", str(value))
+
+
+def _clean_line(value: object) -> str:
+    return _clean_term(value).replace("\n", " ")
 
 
 def _paint(text: str, code: str, *, color: bool) -> str:
@@ -38,6 +54,8 @@ def _seconds_label(value: Any) -> str:
         number = float(value)
     except (TypeError, ValueError):
         return "?"
+    if not math.isfinite(number):
+        return "?"
     if number == int(number):
         return f"{int(number)}s"
     return f"{number}s"
@@ -48,6 +66,8 @@ def _tps_label(value: Any) -> str:
         number = float(value)
     except (TypeError, ValueError):
         return "-"
+    if not math.isfinite(number):
+        return "-"
     if number == int(number):
         return str(int(number))
     return f"{number:.1f}"
@@ -57,12 +77,12 @@ def format_in_flight(in_flight: dict[str, Any] | None, *, color: bool = False) -
     if not in_flight:
         return ""
     if in_flight.get("task") and not in_flight.get("fixture_id"):
-        task = str(in_flight.get("task") or "?")
-        model = str(in_flight.get("model") or "")
+        task = _clean_line(in_flight.get("task") or "?")
+        model = _clean_line(in_flight.get("model") or "")
         return f"  {task}  {model}".rstrip()
     if in_flight.get("suite") and not in_flight.get("fixture_id"):
-        model = str(in_flight.get("model") or "?")
-        suite = str(in_flight.get("suite") or "?")
+        model = _clean_line(in_flight.get("model") or "?")
+        suite = _clean_line(in_flight.get("suite") or "?")
         suite_txt = _paint(f"{suite:<8}", _DIM, color=color)
         return f"  {model}  {suite_txt}".rstrip()
     if "elapsed_seconds" in in_flight and not in_flight.get("fixture_id"):
@@ -72,16 +92,16 @@ def format_in_flight(in_flight: dict[str, Any] | None, *, color: bool = False) -
     if "concurrency" in in_flight and not in_flight.get("fixture_id"):
         conc = in_flight.get("concurrency")
         return f"  c={conc}  {_seconds_label(in_flight.get('phase_seconds'))}"
-    fixture = str(in_flight.get("fixture_id") or "?")
-    phase = str(in_flight.get("phase") or "?")
-    model = str(in_flight.get("model") or "")
+    fixture = _clean_line(in_flight.get("fixture_id") or "?")
+    phase = _clean_line(in_flight.get("phase") or "?")
+    model = _clean_line(in_flight.get("model") or "")
     phase_txt = _paint(f"{phase:<8}", _DIM, color=color)
     return f"  {fixture}  {phase_txt}  {model}".rstrip()
 
 
 def format_task_row(row: dict[str, Any], *, color: bool = False, verbose: bool = False) -> str:
-    name = str(row.get("id") or "?")
-    status = str(row.get("status") or "")
+    name = _clean_line(row.get("id") or "?")
+    status = _clean_line(row.get("status") or "")
     failed = status == "failed"
     tokens = int(row.get("tokens") or 0)
     status_txt = _paint(status, _RED if failed else _GREEN, color=color)
@@ -91,12 +111,14 @@ def format_task_row(row: dict[str, Any], *, color: bool = False, verbose: bool =
     latency = row.get("latency_ms")
     if latency is not None:
         try:
-            line += f"  {int(round(float(latency)))}ms"
+            lat_f = float(latency)
+            if math.isfinite(lat_f):
+                line += f"  {int(round(lat_f))}ms"
         except (TypeError, ValueError):
             pass
     error = row.get("error")
     if error:
-        line += f"\n    error: {error}"
+        line += f"\n    error: {_clean_line(error)}"
     return line
 
 
@@ -115,13 +137,14 @@ def format_sample_row(row: dict[str, Any], *, color: bool = False) -> str:
 
 
 def format_fixture_row(row: dict[str, Any], *, color: bool = False, verbose: bool = False) -> str:
-    fixture = str(row.get("id") or "?")
-    status = str(row.get("status") or "")
+    fixture = _clean_line(row.get("id") or "?")
+    status = _clean_line(row.get("status") or "")
     failed = status == "failed"
     raw = row.get("score")
     score: float | None
     try:
-        score = None if raw is None else float(raw)
+        parsed_score = None if raw is None else float(raw)
+        score = parsed_score if parsed_score is not None and math.isfinite(parsed_score) else None
     except (TypeError, ValueError):
         score = None
     score_txt = "  - " if score is None else f"{score:.2f}"
@@ -133,16 +156,19 @@ def format_fixture_row(row: dict[str, Any], *, color: bool = False, verbose: boo
     latency = row.get("latency_ms")
     if latency is not None:
         try:
-            line += f"  {int(round(float(latency)))}ms"
+            lat_f = float(latency)
+            if math.isfinite(lat_f):
+                line += f"  {int(round(lat_f))}ms"
         except (TypeError, ValueError):
             pass
     extras: list[str] = []
     error = row.get("error")
     if error:
-        extras.append(f"    error: {error}")
+        extras.append(f"    error: {_clean_line(error)}")
     response = row.get("response")
     if response:
-        extras.extend(f"    {part}" for part in str(response).splitlines() or [""])
+        cleaned_resp = _clean_term(response)
+        extras.extend(f"    {part}" for part in cleaned_resp.splitlines() or [""])
     if extras:
         return line + "\n" + "\n".join(extras)
     return line
@@ -150,15 +176,18 @@ def format_fixture_row(row: dict[str, Any], *, color: bool = False, verbose: boo
 
 def _join_list(value: Any) -> str:
     if isinstance(value, list):
-        return ",".join(str(item) for item in value)
-    return str(value)
+        return ",".join(_clean_line(item) for item in value)
+    return _clean_line(value)
 
 
 def _money(value: Any) -> str:
     try:
-        return f"${float(value):.2f}"
+        amount = float(value)
     except (TypeError, ValueError):
         return "$?"
+    if not math.isfinite(amount):
+        return "$?"
+    return f"${amount:.2f}"
 
 
 def format_jobs_list(body: dict[str, Any]) -> str:
@@ -214,13 +243,18 @@ def format_workers_list(body: Mapping[str, object]) -> str:
     for item in workers:
         if not isinstance(item, dict):
             continue
-        parts = [str(item.get("worker_id") or "?"), str(item.get("status") or "?")]
+        parts = [
+            _clean_line(item.get("worker_id") or "?"),
+            _clean_line(item.get("status") or "?"),
+        ]
         endpoint = item.get("endpoint")
         if endpoint:
-            parts.append(str(endpoint))
+            parts.append(_clean_line(endpoint))
         labels = item.get("labels")
         if isinstance(labels, dict) and labels:
-            parts.append(",".join(f"{k}={labels[k]}" for k in sorted(labels)))
+            parts.append(
+                ",".join(f"{_clean_line(k)}={_clean_line(labels[k])}" for k in sorted(labels))
+            )
         lines.append("  ".join(parts))
     return "\n".join(lines) + "\n" if lines else "no workers\n"
 
@@ -333,14 +367,18 @@ def format_trends(body: dict[str, Any]) -> str:
 
 
 def format_provider_test(body: dict[str, Any]) -> str:
-    model = str(body.get("model") or "-")
+    model = _clean_line(body.get("model") or "-")
     if body.get("ok"):
         latency = body.get("latency_ms")
-        try:
-            ms = "?ms" if latency is None else f"{int(round(float(latency)))}ms"
-        except (TypeError, ValueError):
-            ms = "?ms"
-        reply = str(body.get("response") or "").replace("\n", " ")
+        ms = "?ms"
+        if latency is not None:
+            try:
+                lat_f = float(latency)
+                if math.isfinite(lat_f):
+                    ms = f"{int(round(lat_f))}ms"
+            except (TypeError, ValueError):
+                ms = "?ms"
+        reply = _clean_line(body.get("response") or "")
         thinking_tokens = body.get("thinking_tokens") or 0
         try:
             think_n = int(thinking_tokens)
@@ -350,46 +388,50 @@ def format_provider_test(body: dict[str, Any]) -> str:
         if think:
             return f"THINK  {model}  {ms}  {think_n} thinking tokens\n"
         return f"ok  {model}  {ms}  {reply}\n"
-    error = body.get("error") or "failed"
+    error = _clean_term(body.get("error") or "failed")
     return f"fail  {model}\n{error}\n"
 
 
 def format_submitted(body: dict[str, Any]) -> str:
     if "mode" in body and "kind" not in body:
-        parts = ["distributed", str(body.get("mode") or "?"), *_distributed_target_parts(body)]
-        job_id = str(body.get("job_id") or "")
-        status = str(body.get("status") or "pending")
+        parts = [
+            "distributed",
+            _clean_line(body.get("mode") or "?"),
+            *[_clean_line(p) for p in _distributed_target_parts(body)],
+        ]
+        job_id = _clean_line(body.get("job_id") or "")
+        status = _clean_line(body.get("status") or "pending")
         return f"{'  '.join(parts)}\n{job_id}  {status}\n"
     request = body.get("request")
     request = request if isinstance(request, dict) else {}
-    parts = [str(body.get("kind") or "job")]
+    parts = [_clean_line(body.get("kind") or "job")]
     suite = request.get("suite")
     if suite:
-        parts.append(str(suite))
+        parts.append(_clean_line(suite))
     elif request.get("name"):
-        parts.append(str(request["name"]))
+        parts.append(_clean_line(request["name"]))
     elif request.get("suites"):
         parts.append(_join_list(request["suites"]))
     model = request.get("model")
     if model:
-        parts.append(str(model))
+        parts.append(_clean_line(model))
     elif request.get("models"):
         parts.append(_join_list(request["models"]))
     host = request.get("host")
     if host:
-        parts.append(str(host))
-    job_id = str(body.get("job_id") or "")
-    status = str(body.get("status") or "pending")
+        parts.append(_clean_line(host))
+    job_id = _clean_line(body.get("job_id") or "")
+    status = _clean_line(body.get("status") or "pending")
     return f"{'  '.join(parts)}\n{job_id}  {status}\n"
 
 
 def format_failed(body: dict[str, Any], *, color: bool = False) -> str:
-    kind = str(body.get("kind") or "job")
+    kind = _clean_line(body.get("kind") or "job")
     error = body.get("error") or {}
     if isinstance(error, dict):
-        message = error.get("message") or "failed"
+        message = _clean_term(error.get("message") or "failed")
     else:
-        message = str(error) or "failed"
+        message = _clean_term(error) or "failed"
     line = f"{kind}  failed\n{message}\n"
     return _paint(line, _RED, color=color)
 

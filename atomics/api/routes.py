@@ -32,6 +32,7 @@ from atomics.api.job_progress import (
 )
 from atomics.api.jobs import Job, JobManager, TooManyActiveJobsError
 from atomics.api.models import (
+    MAX_CATEGORY_LENGTH,
     MAX_TREND_HOURS,
     BatteryRequest,
     CompareResponse,
@@ -508,9 +509,9 @@ async def get_run(
 async def compare(
     request: Request,
     by: str = "provider",
-    since_hours: float | None = None,
-    tier: str | None = None,
-    category: str | None = None,
+    since_hours: float | None = Query(default=None, gt=0, le=87_600),
+    tier: str | None = Query(default=None, max_length=64),
+    category: str | None = Query(default=None, max_length=MAX_CATEGORY_LENGTH),
     _: None = Depends(require_auth),
 ) -> CompareResponse:
     if by not in {"provider", "model"}:

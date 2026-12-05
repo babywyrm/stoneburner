@@ -440,3 +440,39 @@ async def test_gateway_stub_or_backend_error_sentinel_is_not_scored_as_generate(
     assert "sk-secret-prompt" not in msg
     assert sentinel.strip("[]") in msg
     assert "[" not in msg
+
+
+@pytest.mark.asyncio
+async def test_gateway_clamps_negative_or_nonfinite_usage_numbers() -> None:
+    mock_response = MagicMock()
+    mock_response.raise_for_status = MagicMock()
+    mock_response.json.return_value = {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "result": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": json.dumps(
+                        {
+                            "answer": "safe reply",
+                            "_usage": {
+                                "input_tokens": -50,
+                                "output_tokens": "bad",
+                                "cost_usd": -99.5,
+                            },
+                        }
+                    ),
+                }
+            ]
+        },
+    }
+    mock_client = AsyncMock()
+    mock_client.post = AsyncMock(return_value=mock_response)
+    provider = BrainGatewayProvider(url="http://fake:8080", client=mock_client)
+
+    resp = await provider.generate("hello")
+    assert resp.input_tokens == 0
+    assert resp.output_tokens == 0
+    assert resp.total_tokens == 0
+    assert resp.estimated_cost_usd == 0.0
