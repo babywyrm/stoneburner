@@ -658,8 +658,8 @@ async def test_oauth_refresh_preserves_old_refresh_token(tmp_path: Path):
 
 
 @pytest.mark.asyncio
-async def test_oauth_device_code_flow_success(tmp_path: Path):
-    """_device_code_flow polls until 200 and returns tokens."""
+async def test_oauth_device_code_flow_success(tmp_path: Path, capsys):
+    """_device_code_flow polls until 200, returns tokens, and never prints query secrets."""
     from unittest.mock import AsyncMock, MagicMock, patch
 
     device_resp = MagicMock()
@@ -668,7 +668,7 @@ async def test_oauth_device_code_flow_success(tmp_path: Path):
         return_value={
             "device_code": "dc-123",
             "user_code": "ABCD-1234",
-            "verification_uri_complete": "https://example.com/activate?code=ABCD-1234",
+            "verification_uri_complete": "https://example.com/activate?code=SECRET-QUERY-999",
             "interval": 0,
         }
     )
@@ -714,6 +714,10 @@ async def test_oauth_device_code_flow_success(tmp_path: Path):
         tokens = await auth._device_code_flow()
 
     assert tokens.access_token == "at-device"
+    printed = capsys.readouterr().out
+    assert "Visit: https://example.com/activate" in printed
+    assert "SECRET-QUERY-999" not in printed
+    assert "dc-123" not in printed
 
 
 @pytest.mark.asyncio

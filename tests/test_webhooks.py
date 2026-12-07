@@ -262,6 +262,12 @@ def test_send_webhook_refuses_metadata_and_link_local_urls(ssrf_url: str):
     assert client.calls == []
 
 
+def test_send_webhook_disables_redirects_on_post():
+    client = FakeHttpClient(302)
+    assert send_webhook("https://example.com/webhook", _make_summary(), client=client) is False
+    assert client.calls[0].get("follow_redirects") is False
+
+
 def test_send_webhook_does_not_log_secret_webhook_path(caplog):
     import logging
 

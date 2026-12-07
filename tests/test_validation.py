@@ -73,6 +73,30 @@ class TestValidateEndpointUrl:
 
         assert is_metadata_or_link_local_endpoint(ssrf_url) is True
 
+    @pytest.mark.parametrize(
+        "ssrf_url",
+        [
+            "http://[::169.254.169.254]:80",
+            "http://[::0.0.0.2]:80",
+            "http://[::ffff:0.0.0.1]:80",
+            "http://[2002:a9fe:a9fe::1]:80",
+            "http://[64:ff9b::169.254.169.254]:80",
+            "http://[64:ff9b:1::169.254.169.254]:80",
+            "http://[2001:0000:a9fe:a9fe:0000:0000:5601:5601]:80",
+            "http://metadata/computeMetadata/v1/",
+        ],
+    )
+    def test_blocks_ipv6_transition_and_bare_metadata_endpoints(self, ssrf_url: str):
+        from atomics.validation import is_metadata_or_link_local_endpoint
+
+        assert is_metadata_or_link_local_endpoint(ssrf_url) is True
+
+    def test_allows_ipv6_loopback_and_public_ipv6(self):
+        from atomics.validation import is_metadata_or_link_local_endpoint
+
+        assert is_metadata_or_link_local_endpoint("http://[::1]:11434") is False
+        assert is_metadata_or_link_local_endpoint("http://[2001:db8::1]:8000") is False
+
 
 class TestSanitizeError:
     def test_strips_bearer_token(self):

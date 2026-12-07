@@ -151,9 +151,9 @@ def send_webhook(
     else:
         payload = _build_generic_payload(summary, tier=tier, provider=provider, alert=alert)
 
-    http = client or httpx.Client()
+    http = client or httpx.Client(follow_redirects=False)
     try:
-        resp = http.post(url, json=payload, timeout=timeout)
+        resp = http.post(url, json=payload, timeout=timeout, follow_redirects=False)
         if resp.status_code < 300:
             logger.info("Webhook delivered (status %d)", resp.status_code)
             return True

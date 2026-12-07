@@ -53,7 +53,7 @@ class AllowedEndpoint:
 
 
 _METADATA_HOSTNAMES: frozenset[str] = frozenset(
-    {"metadata.google.internal", "metadata.goog", "instance-data"}
+    {"metadata", "metadata.google.internal", "metadata.goog", "instance-data"}
 )
 _CLOUD_METADATA_IPS: frozenset[ipaddress.IPv4Address | ipaddress.IPv6Address] = frozenset(
     {
@@ -62,6 +62,35 @@ _CLOUD_METADATA_IPS: frozenset[ipaddress.IPv4Address | ipaddress.IPv6Address] = 
     }
 )
 _THIS_NETWORK = ipaddress.ip_network("0.0.0.0/8")
+_NAT64_NETWORKS = (
+    ipaddress.ip_network("64:ff9b::/96"),
+    ipaddress.ip_network("64:ff9b:1::/48"),
+)
+
+
+def _is_blocked_ip(ip: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
+    if (
+        ip.is_link_local
+        or ip.is_unspecified
+        or (isinstance(ip, ipaddress.IPv4Address) and ip in _THIS_NETWORK)
+        or ip in _CLOUD_METADATA_IPS
+    ):
+        return True
+    if isinstance(ip, ipaddress.IPv6Address):
+        embedded: list[ipaddress.IPv4Address] = []
+        if ip.ipv4_mapped is not None:
+            embedded.append(ip.ipv4_mapped)
+        if ip.sixtofour is not None:
+            embedded.append(ip.sixtofour)
+        if ip.teredo is not None:
+            server_ip, client_ip = ip.teredo
+            embedded.extend((server_ip, client_ip))
+        if any(ip in net for net in _NAT64_NETWORKS):
+            embedded.append(ipaddress.IPv4Address(int(ip) & 0xFFFFFFFF))
+        if (int(ip) >> 32) == 0 and not ip.is_loopback and not ip.is_unspecified:
+            embedded.append(ipaddress.IPv4Address(int(ip) & 0xFFFFFFFF))
+        return any(_is_blocked_ip(v4) for v4 in embedded)
+    return False
 
 
 def _canonical_endpoint_host(url: str, *, label: str = "host") -> str:
@@ -92,12 +121,7 @@ def is_metadata_or_link_local_endpoint(url: str, *, label: str = "host") -> bool
         ip = ipaddress.ip_address(host)
     except ValueError:
         return False
-    return (
-        ip.is_link_local
-        or ip.is_unspecified
-        or (isinstance(ip, ipaddress.IPv4Address) and ip in _THIS_NETWORK)
-        or ip in _CLOUD_METADATA_IPS
-    )
+    return _is_blocked_ip(ip)
 
 
 def parse_allowed_endpoint(url: str, *, label: str = "endpoint") -> AllowedEndpoint:

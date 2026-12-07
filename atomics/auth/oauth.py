@@ -13,7 +13,7 @@ import time
 import webbrowser
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from threading import Thread
-from urllib.parse import parse_qs, urlencode, urlparse
+from urllib.parse import parse_qs, urlencode, urlparse, urlunparse
 
 import httpx
 
@@ -26,14 +26,14 @@ logger = logging.getLogger("atomics.auth.oauth")
 _LOOPBACK_OAUTH_HOSTS: frozenset[str] = frozenset({"localhost", "127.0.0.1", "::1"})
 
 
-def _validate_oauth_uri(uri: str, *, label: str) -> str:
+def _validate_oauth_uri(uri: str, *, label: str, strip_query: bool = False) -> str:
     """Validate an OAuth endpoint or verification URI before opening or printing it."""
     if not uri or any(ord(ch) <= 32 or ord(ch) == 127 for ch in uri):
         raise ValueError(
             f"{label}: URI must be non-empty and free of whitespace or control characters"
         )
     parsed = urlparse(uri)
-    if parsed.username or parsed.password:
+    if "@" in parsed.netloc:
         raise ValueError(f"{label}: embedded credentials not allowed")
     host = (parsed.hostname or "").lower()
     is_loopback_http = parsed.scheme == "http" and host in _LOOPBACK_OAUTH_HOSTS
@@ -41,7 +41,15 @@ def _validate_oauth_uri(uri: str, *, label: str) -> str:
         raise ValueError(f"{label}: must use https (or loopback http), got {parsed.scheme!r}")
     if not host:
         raise ValueError(f"{label}: missing hostname")
-    return uri
+    try:
+        port = parsed.port
+    except ValueError as exc:
+        raise ValueError(f"{label}: invalid port") from exc
+    host_part = f"[{host}]" if ":" in host else host
+    netloc = f"{host_part}:{port}" if port is not None else host_part
+    if strip_query:
+        return urlunparse((parsed.scheme, netloc, parsed.path, "", "", ""))
+    return urlunparse((parsed.scheme, netloc, parsed.path, parsed.params, parsed.query, ""))
 
 
 def _validate_terminal_safe(text: str, *, label: str) -> str:
@@ -162,8 +170,10 @@ class OAuthPKCEAuth(AuthStrategy):
             resp.raise_for_status()
             body = resp.json()
 
-        raw_uri = body.get("verification_uri_complete") or body.get("verification_uri", "")
-        verification_uri = _validate_oauth_uri(str(raw_uri), label="verification_uri")
+        raw_uri = body.get("verification_uri") or body.get("verification_uri_complete", "")
+        verification_uri = _validate_oauth_uri(
+            str(raw_uri), label="verification_uri", strip_query=True
+        )
         user_code = _validate_terminal_safe(str(body.get("user_code", "")), label="user_code")
         device_code = str(body["device_code"])
         raw_interval = body.get("interval", 5)

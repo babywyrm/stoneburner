@@ -52,16 +52,25 @@ async def _fetch_http(target: ProbeTarget, *, max_bytes: int) -> str:
 
     import httpx
 
-    from atomics.validation import sanitize_error, validate_endpoint_url
+    from atomics.validation import (
+        is_metadata_or_link_local_endpoint,
+        sanitize_error,
+        validate_endpoint_url,
+    )
 
+    label = f"Target '{target.name}' url"
     try:
-        url = validate_endpoint_url(target.url or "", label=f"Target '{target.name}' url")
+        url = validate_endpoint_url(target.url or "", label=label)
+        if is_metadata_or_link_local_endpoint(url, label=label):
+            raise ValueError(f"{label}: metadata and link-local endpoints are not allowed")
     except ValueError as exc:
         raise ProbeConnectorError(str(exc)) from exc
     headers = target.headers or {}
 
     try:
-        async with httpx.AsyncClient(headers=headers, timeout=15.0) as client:
+        async with httpx.AsyncClient(
+            headers=headers, timeout=15.0, follow_redirects=False
+        ) as client:
             if not inspect.iscoroutinefunction(client.stream):
                 async with client.stream("GET", url) as resp:
                     resp.raise_for_status()

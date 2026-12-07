@@ -755,3 +755,67 @@ def test_fetch_artifact_http_validates_endpoint_url():
     )
     with pytest.raises(ProbeConnectorError, match="scheme"):
         asyncio.run(fetch_artifact(target))
+
+
+def test_fetch_artifact_http_blocks_metadata_and_disables_redirects(monkeypatch):
+    import asyncio
+    from unittest.mock import MagicMock
+
+    from atomics.probe.config import ProbeTarget
+    from atomics.probe.connectors import ProbeConnectorError, fetch_artifact
+
+    for ssrf_url in (
+        "http://169.254.169.254/latest/meta-data/",
+        "http://[2002:a9fe:a9fe::1]/latest/meta-data/",
+        "http://metadata/computeMetadata/v1/",
+    ):
+        target = ProbeTarget(
+            name="imds",
+            artifact_type="api-response",
+            source="http",
+            url=ssrf_url,
+        )
+        with pytest.raises(ProbeConnectorError, match="metadata|link-local"):
+            asyncio.run(fetch_artifact(target))
+
+    seen_kwargs: dict[str, object] = {}
+
+    class DummyClient:
+        def __init__(self, **kwargs: object) -> None:
+            seen_kwargs.update(kwargs)
+
+        async def __aenter__(self) -> DummyClient:
+            return self
+
+        async def __aexit__(self, *_args: object) -> bool:
+            return False
+
+        def stream(self, _method: str, _url: str):
+            ctx = MagicMock()
+            resp = MagicMock()
+            resp.raise_for_status = MagicMock()
+
+            async def _bytes():
+                yield b"ok"
+
+            resp.aiter_bytes = _bytes
+
+            async def _enter(*_a):
+                return resp
+
+            async def _exit(*_a):
+                return False
+
+            ctx.__aenter__ = _enter
+            ctx.__aexit__ = _exit
+            return ctx
+
+    monkeypatch.setattr("httpx.AsyncClient", DummyClient)
+    ok_target = ProbeTarget(
+        name="local",
+        artifact_type="api-response",
+        source="http",
+        url="http://localhost:11434/api/tags",
+    )
+    assert asyncio.run(fetch_artifact(ok_target)) == "ok"
+    assert seen_kwargs.get("follow_redirects") is False
