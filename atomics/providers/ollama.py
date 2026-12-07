@@ -23,7 +23,12 @@ from atomics.providers.base import (
     compute_tps,
 )
 from atomics.providers.effort import normalize_effort, ollama_think_value
-from atomics.providers.outcomes import ProviderOutcome, ProviderOutcomeKind
+from atomics.providers.outcomes import (
+    capped_outcome as _capped_outcome,
+)
+from atomics.providers.outcomes import (
+    strip_thinking_tags as _strip_thinking,
+)
 from atomics.providers.toolcalls import ToolStep, append_unrequested_tool_calls
 
 # Ollama uses the model's full window when num_ctx is omitted. granite4.2:30b
@@ -33,13 +38,18 @@ from atomics.providers.toolcalls import ToolStep, append_unrequested_tool_calls
 # still override this.
 DEFAULT_NUM_CTX = 8192
 
-_THINK_TAG_RE = re.compile(r"<think>(.*?)</think>", re.DOTALL)
 _RAW_REASONING_SPAN_RE = re.compile(
     r"<\|thought>.*?(?:<channel\|>|<thought\|>)"
     r"|<think>.*?</think>"
     r"|<\|START_THINKING\|>.*?<\|END_THINKING\|>"
     r"|<\|channel\|>analysis<\|message\|>.*?(?:<\|end\|>|<\|eom\|>)"
     r"|(?:<\|start\|>assistant\s+)?to=self<\|message\|>.*?(?:<\|eom\|>|<\|end\|>)",
+    re.DOTALL,
+)
+_UNCLOSED_REASONING_OPENER_RE = re.compile(
+    r"^\s*(?:<think>|<\|thought>|<\|START_THINKING\|>"
+    r"|<\|channel\|>analysis<\|message\|>"
+    r"|(?:<\|start\|>assistant\s+)?to=self<\|message\|>)",
     re.DOTALL,
 )
 _SWALLOWED_TOOL_CALL_PATTERNS: tuple[re.Pattern[str], ...] = (
@@ -54,25 +64,6 @@ _HARMONY_TOOL_CALL_RE = re.compile(
     re.DOTALL,
 )
 _CONTROL_TOKEN_RE = re.compile(r"<\|[^>]*?\|?>|<[^>|\s]+\|>")
-
-# ponytail: one floor for every suite. A capped answer with fewer visible
-# tokens than this after reasoning is a fragment, not a review. gpt-oss left
-# 7 and 17; the shortest real review it wrote at the cap was 98. Per-fixture
-# minimums are the upgrade if a suite needs a different floor.
-_MIN_VISIBLE_TOKENS_AT_CAP = 64
-
-
-def _capped_outcome(
-    done_reason: object, text: str, out: int, thinking_tokens: int
-) -> ProviderOutcome | None:
-    """Say why a capped generation stopped. Other stops stay with the caller."""
-    if done_reason != "length":
-        return None
-    if thinking_tokens and out - thinking_tokens < _MIN_VISIBLE_TOKENS_AT_CAP:
-        return ProviderOutcome(ProviderOutcomeKind.THINKING_BUDGET, finish_reason="length")
-    if text.strip():
-        return ProviderOutcome(ProviderOutcomeKind.TRUNCATED, finish_reason="length")
-    return None
 
 
 def _is_field_400(exc: httpx.HTTPStatusError, field: str) -> bool:
@@ -102,6 +93,8 @@ def _extract_swallowed_tool_calls(raw_logprobs: object) -> list[str]:
     post_thought = _RAW_REASONING_SPAN_RE.sub("", raw_tokens)
     if "</think>" in post_thought:
         post_thought = post_thought.rsplit("</think>", 1)[1]
+    if _UNCLOSED_REASONING_OPENER_RE.match(post_thought):
+        return []
 
     extracted: list[str] = []
     for pattern in _SWALLOWED_TOOL_CALL_PATTERNS:
@@ -133,24 +126,6 @@ def _append_swallowed_tool_calls(text: str, raw_logprobs: object) -> str:
 
 def _model_supports_thinking(model: str) -> bool:
     return supports_thinking(model)
-
-
-def _strip_thinking(text: str) -> tuple[str, str]:
-    """Separate <think> blocks and orphan closers from the visible answer."""
-    thinking_parts: list[str] = []
-
-    def _collect(m: re.Match[str]) -> str:
-        thinking_parts.append(m.group(1).strip())
-        return ""
-
-    clean = _THINK_TAG_RE.sub(_collect, text).strip()
-    closer = "</think>"
-    if closer in clean:
-        before, after = clean.rsplit(closer, 1)
-        if before.strip():
-            thinking_parts.append(before.strip())
-        clean = after.strip()
-    return clean, "\n\n".join(p for p in thinking_parts if p)
 
 
 def _visible_and_thinking(raw_text: str, native: object, out: int) -> tuple[str, str, int]:

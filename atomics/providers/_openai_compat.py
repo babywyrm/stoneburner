@@ -14,7 +14,7 @@ accounting and Gemini's request shape differ in ways that matter.
 from __future__ import annotations
 
 import time
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from typing import Any
 
 import httpx
@@ -34,7 +34,49 @@ from atomics.providers.base import (
     extract_openai_usage,
 )
 from atomics.providers.effort import apply_chat_effort, normalize_effort
+from atomics.providers.outcomes import capped_outcome, strip_thinking_tags
 from atomics.providers.toolcalls import ToolStep, append_unrequested_tool_calls
+
+
+def message_thinking_text(message: Mapping[str, Any]) -> str:
+    """CoT text from an OpenAI-compat chat message (`reasoning_content` or `reasoning`)."""
+    for key in ("reasoning_content", "reasoning"):
+        value = message.get(key)
+        if isinstance(value, str) and value:
+            return value
+    return ""
+
+
+def usage_reasoning_tokens(
+    usage: Mapping[str, Any], thinking_text: str, text: str, out: int
+) -> int:
+    reported = usage.get("reasoning_tokens")
+    if reported is None:
+        details = usage.get("completion_tokens_details") or {}
+        reported = details.get("reasoning_tokens") if isinstance(details, dict) else None
+    if reported is not None and not isinstance(reported, bool):
+        return max(0, int(reported))
+    generated_chars = len(thinking_text) + len(text)
+    if generated_chars > 0 and out > 0 and thinking_text:
+        return round(out * len(thinking_text) / generated_chars)
+    return 0
+
+
+def extract_openai_reasoning(
+    raw_text: str,
+    message: Mapping[str, Any],
+    usage: Mapping[str, Any],
+    out: int,
+) -> tuple[str, str, int]:
+    """Split `<think>` or `reasoning_content` from visible text and count reasoning tokens."""
+    native = message_thinking_text(message).strip()
+    clean_text, tagged = strip_thinking_tags(raw_text)
+    if tagged:
+        thinking_text = f"{native}\n\n{tagged}".strip() if native else tagged
+    else:
+        thinking_text = native
+    thinking_tokens = usage_reasoning_tokens(usage, thinking_text, clean_text, out)
+    return clean_text, thinking_text, thinking_tokens
 
 
 class OpenAICompatibleTools:
@@ -145,8 +187,12 @@ class OpenAICompatibleTools:
         data = response.json()
         choice = data["choices"][0] if data.get("choices") else {}
         message = choice.get("message") or {}
-        text = message.get("content") or ""
-        inp, out, total, _ = extract_openai_usage(data)
+        tool_calls = parse_openai_tool_calls(message)
+        inp, out, total, usage = extract_openai_usage(data)
+        text, thinking_text, thinking_tokens = extract_openai_reasoning(
+            message.get("content") or "", message, usage, out
+        )
+        finish_reason = choice.get("finish_reason")
 
         return ProviderResponse(
             text=text,
@@ -158,9 +204,14 @@ class OpenAICompatibleTools:
             estimated_cost_usd=round(self._tool_cost(model, inp, out), 6),
             tokens_per_second=compute_tps(out, latency_ms / 1000),
             tps_basis="wall_clock",
+            thinking_tokens=thinking_tokens,
+            thinking_text=thinking_text,
             raw=data,
-            finish_reason=choice.get("finish_reason"),
-            tool_calls=parse_openai_tool_calls(message),
+            outcome=None
+            if tool_calls
+            else capped_outcome(finish_reason, text, out, thinking_tokens),
+            finish_reason=finish_reason if isinstance(finish_reason, str) else None,
+            tool_calls=tool_calls,
             effort=normalize_effort(effort),
             reasoning_request=reasoning_request,
         )
@@ -270,8 +321,12 @@ class HostedChatProvider(OpenAICompatibleTools, BaseProvider):
         choice = data["choices"][0] if data.get("choices") else {}
         message = choice.get("message") or {}
         tool_calls = parse_openai_tool_calls(message)
-        text = append_unrequested_tool_calls(message.get("content") or "", tool_calls)
-        inp, out, total, _ = extract_openai_usage(data)
+        inp, out, total, usage = extract_openai_usage(data)
+        clean_text, thinking_text, thinking_tokens = extract_openai_reasoning(
+            message.get("content") or "", message, usage, out
+        )
+        text = append_unrequested_tool_calls(clean_text, tool_calls)
+        finish_reason = choice.get("finish_reason")
 
         tps = compute_tps(out, latency_ms / 1000)
 
@@ -285,8 +340,13 @@ class HostedChatProvider(OpenAICompatibleTools, BaseProvider):
             estimated_cost_usd=round(self._tool_cost(model, inp, out), 6),
             tokens_per_second=tps,
             tps_basis="wall_clock",
+            thinking_tokens=thinking_tokens,
+            thinking_text=thinking_text,
             raw=data,
-            finish_reason=choice.get("finish_reason"),
+            outcome=None
+            if tool_calls
+            else capped_outcome(finish_reason, text, out, thinking_tokens),
+            finish_reason=finish_reason if isinstance(finish_reason, str) else None,
             tool_calls=tool_calls,
             effort=normalize_effort(effort),
             reasoning_request=reasoning_request,

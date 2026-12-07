@@ -863,3 +863,56 @@ async def test_vllm_generate_surfaces_unrequested_tool_calls_in_text() -> None:
     resp = await provider.generate("weather?", model="qwen2.5:7b", thinking=False)
     assert len(resp.tool_calls) == 1
     assert resp.text == '[tool_call] get_weather({"city": "Paris"})'
+
+
+def test_vllm_hf_repo_prefix_thinking_detection():
+    from atomics.providers.vllm import _is_qwen3, _model_supports_thinking
+
+    assert _model_supports_thinking("Qwen/Qwen3-14B") is True
+    assert _model_supports_thinking("deepseek-ai/DeepSeek-R1-Distill-Qwen-7B") is True
+    assert _is_qwen3("Qwen/Qwen3-8B-AWQ") is True
+    assert _model_supports_thinking("Qwen/Qwen2.5-7B-Instruct") is False
+
+
+@pytest.mark.asyncio
+async def test_vllm_empty_choices_returns_empty_response():
+    mock_response = MagicMock()
+    mock_response.raise_for_status = MagicMock()
+    mock_response.json.return_value = {"choices": [], "usage": {}}
+    mock_client = AsyncMock()
+    mock_client.post = AsyncMock(return_value=mock_response)
+
+    provider = VllmProvider(base_url="http://fake:8000/v1", client=mock_client)
+    resp = await provider.generate("hi")
+    assert resp.text == ""
+    assert resp.tool_calls == ()
+
+
+@pytest.mark.asyncio
+async def test_vllm_and_llamacpp_tools_capped_reasoning_is_thinking_budget():
+    from atomics.providers.llamacpp import LlamaCppProvider
+    from atomics.providers.outcomes import ProviderOutcomeKind
+
+    for msg in (
+        {"content": "", "reasoning_content": "x" * 2000, "tool_calls": []},
+        {"content": "<think>Okay, let's check read_file first...", "tool_calls": []},
+    ):
+        mock_response = MagicMock()
+        mock_response.raise_for_status = MagicMock()
+        mock_response.json.return_value = {
+            "choices": [{"message": msg, "finish_reason": "length"}],
+            "usage": {"prompt_tokens": 30, "completion_tokens": 512, "total_tokens": 542},
+        }
+        mock_client = AsyncMock()
+        mock_client.post = AsyncMock(return_value=mock_response)
+
+        for prov in (
+            VllmProvider(base_url="http://fake:8000/v1", client=mock_client),
+            LlamaCppProvider(base_url="http://fake:8080", client=mock_client),
+        ):
+            resp = await prov.generate_with_tools("read it", tools=[], model="Qwen/Qwen3-8B")
+            assert resp.text == ""
+            assert resp.thinking_tokens == 512
+            assert resp.outcome is not None
+            assert resp.outcome.kind is ProviderOutcomeKind.THINKING_BUDGET
+            assert resp.outcome.is_scorable is False

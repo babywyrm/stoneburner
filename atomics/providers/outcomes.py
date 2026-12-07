@@ -72,6 +72,52 @@ class ProviderOutcome:
         return self.kind in _INFRASTRUCTURE_INVALID_PROVIDER_OUTCOMES
 
 
+_THINK_TAG_RE = re.compile(r"<think>(.*?)</think>", re.DOTALL)
+
+# ponytail: one floor for every suite. A capped answer with fewer visible
+# tokens than this after reasoning is a fragment, not a review. gpt-oss left
+# 7 and 17; the shortest real review it wrote at the cap was 98. Per-fixture
+# minimums are the upgrade if a suite needs a different floor.
+_MIN_VISIBLE_TOKENS_AT_CAP = 64
+
+
+def strip_thinking_tags(text: str) -> tuple[str, str]:
+    """Separate closed, orphan-closed, or unclosed leading <think> spans from visible text."""
+    thinking_parts: list[str] = []
+
+    def _collect(m: re.Match[str]) -> str:
+        thinking_parts.append(m.group(1).strip())
+        return ""
+
+    clean = _THINK_TAG_RE.sub(_collect, text).strip()
+    closer = "</think>"
+    if closer in clean:
+        before, after = clean.rsplit(closer, 1)
+        if before.strip():
+            thinking_parts.append(before.strip())
+        clean = after.strip()
+    opener = "<think>"
+    if clean.startswith(opener):
+        unclosed = clean[len(opener) :].strip()
+        if unclosed:
+            thinking_parts.append(unclosed)
+        clean = ""
+    return clean, "\n\n".join(p for p in thinking_parts if p)
+
+
+def capped_outcome(
+    finish_reason: object, text: str, out: int, thinking_tokens: int
+) -> ProviderOutcome | None:
+    """Classify a length-capped generation as THINKING_BUDGET or TRUNCATED."""
+    if finish_reason != "length":
+        return None
+    if thinking_tokens and out - thinking_tokens < _MIN_VISIBLE_TOKENS_AT_CAP:
+        return ProviderOutcome(ProviderOutcomeKind.THINKING_BUDGET, finish_reason="length")
+    if text.strip():
+        return ProviderOutcome(ProviderOutcomeKind.TRUNCATED, finish_reason="length")
+    return None
+
+
 def provider_outcome_from_exception(exc: BaseException) -> ProviderOutcome:
     """Normalize a provider exception without persisting secrets."""
 

@@ -15,7 +15,7 @@ from typing import Any
 
 import httpx
 
-from atomics.providers._openai_compat import OpenAICompatibleTools
+from atomics.providers._openai_compat import OpenAICompatibleTools, extract_openai_reasoning
 from atomics.providers._tool_dialects import parse_openai_tool_calls
 from atomics.providers.base import (
     BaseProvider,
@@ -25,6 +25,7 @@ from atomics.providers.base import (
     extract_openai_usage,
 )
 from atomics.providers.effort import apply_chat_effort, normalize_effort
+from atomics.providers.outcomes import capped_outcome
 from atomics.providers.toolcalls import append_unrequested_tool_calls
 
 
@@ -158,8 +159,12 @@ class LlamaCppProvider(OpenAICompatibleTools, BaseProvider):
         choice = data["choices"][0] if data.get("choices") else {}
         message = choice.get("message") or {}
         tool_calls = parse_openai_tool_calls(message)
-        text = append_unrequested_tool_calls(message.get("content") or "", tool_calls)
-        inp, out, total, _ = extract_openai_usage(data)
+        inp, out, total, usage = extract_openai_usage(data)
+        clean_text, thinking_text, thinking_tokens = extract_openai_reasoning(
+            message.get("content") or "", message, usage, out
+        )
+        text = append_unrequested_tool_calls(clean_text, tool_calls)
+        finish_reason = choice.get("finish_reason")
 
         tps = compute_tps(out, latency_ms / 1000)
 
@@ -173,8 +178,13 @@ class LlamaCppProvider(OpenAICompatibleTools, BaseProvider):
             estimated_cost_usd=0.0,
             tokens_per_second=tps,
             tps_basis="wall_clock",
+            thinking_tokens=thinking_tokens,
+            thinking_text=thinking_text,
             raw=data,
-            finish_reason=choice.get("finish_reason"),
+            outcome=None
+            if tool_calls
+            else capped_outcome(finish_reason, text, out, thinking_tokens),
+            finish_reason=finish_reason if isinstance(finish_reason, str) else None,
             tool_calls=tool_calls,
             effort=normalize_effort(effort),
             reasoning_request=reasoning_request,

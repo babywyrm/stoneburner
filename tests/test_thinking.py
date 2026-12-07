@@ -111,6 +111,23 @@ class TestOllamaThinkingParsing:
         assert "</think>" not in clean
         assert "</think>" not in thinking
 
+    def test_strip_unclosed_leading_think_block(self):
+        from atomics.providers.ollama import _strip_thinking
+
+        raw = "<think>Okay, let's see. First query_database, then http_request"
+        clean, thinking = _strip_thinking(raw)
+        assert clean == ""
+        assert "First query_database" in thinking
+        assert "<think>" not in thinking
+
+    def test_mid_sentence_think_mention_preserved(self):
+        from atomics.providers.ollama import _strip_thinking
+
+        raw = "Reasoning models emit a <think> token before answering."
+        clean, thinking = _strip_thinking(raw)
+        assert clean == raw
+        assert thinking == ""
+
     def test_model_supports_thinking(self):
         from atomics.providers.ollama import _model_supports_thinking
 

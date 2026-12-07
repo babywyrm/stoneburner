@@ -12,13 +12,19 @@ inference backend, not the OpenAI company.
 from __future__ import annotations
 
 import time
-from collections.abc import Mapping, Sequence
+from collections.abc import Sequence
 from typing import Any
 
 import httpx
 
 from atomics.benchmark.model_classes import classify_model, supports_thinking
-from atomics.providers._openai_compat import OpenAICompatibleTools
+from atomics.providers._openai_compat import (
+    OpenAICompatibleTools,
+    extract_openai_reasoning,
+)
+from atomics.providers._openai_compat import (
+    usage_reasoning_tokens as _usage_reasoning_tokens,  # noqa: F401
+)
 from atomics.providers._tool_dialects import parse_openai_tool_calls
 from atomics.providers.base import (
     BaseProvider,
@@ -28,45 +34,23 @@ from atomics.providers.base import (
     extract_openai_usage,
 )
 from atomics.providers.effort import apply_chat_effort, normalize_effort, qwen_template_effort
+from atomics.providers.outcomes import capped_outcome
 from atomics.providers.toolcalls import append_unrequested_tool_calls
 
 _THINKING_MODEL_PREFIXES: tuple[str, ...] = ("qwen3", "deepseek-r1")
 
 
+def _model_leaf(model: str) -> str:
+    return model.rsplit("/", 1)[-1].lower()
+
+
 def _model_supports_thinking(model: str) -> bool:
-    return any(model.startswith(p) for p in _THINKING_MODEL_PREFIXES)
+    leaf = _model_leaf(model)
+    return any(leaf.startswith(p) for p in _THINKING_MODEL_PREFIXES)
 
 
 def _is_qwen3(model: str) -> bool:
-    return model.lower().startswith("qwen3")
-
-
-def _message_thinking_text(message: Mapping[str, Any]) -> str:
-    """CoT text from an OpenAI-compat chat message.
-
-    SGLang uses ``reasoning_content``. Ollama ``/v1`` uses ``reasoning``.
-    Prefer the SGLang key when both are present.
-    """
-    for key in ("reasoning_content", "reasoning"):
-        value = message.get(key)
-        if isinstance(value, str) and value:
-            return value
-    return ""
-
-
-def _usage_reasoning_tokens(
-    usage: Mapping[str, Any], thinking_text: str, text: str, out: int
-) -> int:
-    reported = usage.get("reasoning_tokens")
-    if reported is None:
-        details = usage.get("completion_tokens_details") or {}
-        reported = details.get("reasoning_tokens") if isinstance(details, dict) else None
-    if reported is not None:
-        return int(reported)
-    generated_chars = len(thinking_text) + len(text)
-    if generated_chars > 0 and out > 0:
-        return round(out * len(thinking_text) / generated_chars)
-    return 0
+    return _model_leaf(model).startswith("qwen3")
 
 
 def _qwen_thinking_extras(
@@ -245,21 +229,19 @@ class VllmProvider(OpenAICompatibleTools, BaseProvider):
         latency_ms = round((time.monotonic() - t0) * 1000, 2)
 
         data = response.json()
-        choice = data["choices"][0]
+        choice = data["choices"][0] if data.get("choices") else {}
         message = choice.get("message") or {}
         tool_calls = parse_openai_tool_calls(message)
-        text = append_unrequested_tool_calls(message.get("content") or "", tool_calls)
         inp, out, total, usage = extract_openai_usage(data)
+        clean_text, thinking_text, thinking_tokens = extract_openai_reasoning(
+            message.get("content") or "", message, usage, out
+        )
+        text = append_unrequested_tool_calls(clean_text, tool_calls)
+        finish_reason = choice.get("finish_reason")
 
         # OpenAI-compatible HTTP call to a local gateway: latency is end-to-end
         # (network + queue + decode), so throughput is reported on wall-clock basis.
         tps = compute_tps(out, latency_ms / 1000)
-
-        thinking_text = ""
-        thinking_tokens = 0
-        if use_thinking and _model_supports_thinking(model):
-            thinking_text = _message_thinking_text(message)
-            thinking_tokens = _usage_reasoning_tokens(usage, thinking_text, text, out)
 
         return ProviderResponse(
             text=text,
@@ -273,7 +255,10 @@ class VllmProvider(OpenAICompatibleTools, BaseProvider):
             thinking_tokens=thinking_tokens,
             thinking_text=thinking_text,
             raw=data,
-            finish_reason=choice.get("finish_reason"),
+            outcome=None
+            if tool_calls
+            else capped_outcome(finish_reason, text, out, thinking_tokens),
+            finish_reason=finish_reason if isinstance(finish_reason, str) else None,
             tool_calls=tool_calls,
             effort=normalize_effort(effort),
             reasoning_request=native or None,

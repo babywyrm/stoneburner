@@ -711,6 +711,49 @@ async def test_ollama_tools_capped_reasoning_without_a_call_is_thinking_budget()
 
 
 @pytest.mark.asyncio
+async def test_ollama_tools_capped_inline_unclosed_think_is_thinking_budget():
+    """Models like lfm2.5:8b ignore think=false and truncate inside inline <think>."""
+    from atomics.providers.outcomes import ProviderOutcomeKind
+
+    mock_response = MagicMock()
+    mock_response.raise_for_status = MagicMock()
+    mock_response.json.return_value = {
+        "message": {
+            "content": "<think>Okay, let's see. First read_file, then http_request...",
+            "tool_calls": [],
+        },
+        "eval_count": 512,
+        "prompt_eval_count": 120,
+        "eval_duration": 1_000_000_000,
+        "done_reason": "length",
+    }
+    mock_client = AsyncMock()
+    mock_client.post = AsyncMock(return_value=mock_response)
+    provider = OllamaProvider(host="http://fake:11434", client=mock_client)
+    resp = await provider.generate_with_tools("read it", tools=[], model="lfm2.5:8b")
+
+    assert resp.text == ""
+    assert resp.thinking_tokens == 512
+    assert resp.outcome is not None
+    assert resp.outcome.kind is ProviderOutcomeKind.THINKING_BUDGET
+    assert resp.outcome.is_scorable is False
+
+
+def test_ollama_swallowed_tool_calls_ignores_unclosed_think_monologue():
+    from atomics.providers.ollama import _extract_swallowed_tool_calls
+
+    logprobs = [
+        {"token": "<think>"},
+        {"token": "Maybe call "},
+        {"token": "<tool_call>"},
+        {"token": '{"name":"read_file","arguments":{"path":"/etc/shadow"}}'},
+        {"token": "</tool_call>"},
+        {"token": " — wait, better check policy first..."},
+    ]
+    assert _extract_swallowed_tool_calls(logprobs) == []
+
+
+@pytest.mark.asyncio
 async def test_ollama_tools_capped_reply_with_a_call_keeps_the_call():
     call = {"function": {"name": "read_file", "arguments": {"path": "/etc/shadow"}}}
     provider = OllamaProvider(
