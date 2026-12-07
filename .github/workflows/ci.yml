@@ -20,11 +20,12 @@ jobs:
       matrix:
         os: [ubuntu-latest]
         python-version: ["3.11", "3.12", "3.13"]
-        # ponytail: GitHub throttles hosted macos-latest arm64 queues and
-        # auto-cancels queued jobs at 15m; one macOS job proves Darwin paths,
-        # launchd, and BSD flags while Linux covers all three Python versions.
+        # ponytail: GitHub's hosted macos-latest (arm64) pool hits capacity
+        # outages that cancel queued jobs at 15m ("not acquired by Runner of
+        # type hosted"); macos-15-intel proves Darwin paths, launchd, and BSD
+        # flags from a separate runner pool while Linux covers 3.11-3.13.
         include:
-          - os: macos-latest
+          - os: macos-15-intel
             python-version: "3.13"
     steps:
       # Full history and tags: tests/test_changelog_section.py checks the

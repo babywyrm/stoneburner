@@ -16,7 +16,7 @@ against the real service. Treat its first live run as a test of the tool.
 | | Supported |
 |---|---|
 | Python | 3.11, 3.12, 3.13 |
-| OS in CI | `ubuntu-latest`, `macos-latest` |
+| OS in CI | `ubuntu-latest`, `macos-15-intel` |
 | Not tested | Windows |
 
 CI syncs the `dev`, `api`, `mcp`, `claude`, `openai`, and `bedrock`
