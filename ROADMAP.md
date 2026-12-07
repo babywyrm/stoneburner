@@ -29,12 +29,21 @@ major tag moved by the publish workflow.
   red/blue numbers require `gemma4:26b`. `gemma4:26b` blue-capability is itself
   cross-judged by `granite4.2:8b` and `qwen3.8:27b` within 1.2 points on
   redblue and identically on refusal (`docs/BATTERIES.md`).
-- **Fleet quirks (`--runs 3`, `gemma4:26b` judge, 2026-10-04).** `gemma3:4b`
-  exposes no tools on Ollama. `lfm2.5:8b` ignores `think: false` and reasons
-  inline in `<think>`, exhausting 512-token budgets on refusal and codereview.
-  `codereview` ships 6 vulnerable and 6 clean fixtures (since 0.24.0) so one
-  false positive moves F1 by 0.09 rather than 0.33; compare older rows only
-  with `--fixtures scr-01,...,scr-06,scr-clean-01,scr-clean-02`.
+- **Fleet quirks (`--runs 3`, `gemma4:26b` judge, `2026-10-04`..`12-06`).**
+  `gemma3:4b` exposes no tools on Ollama. `phi4-mini-reasoning:3.8b` advertises
+  `tools` in `/api/show` yet fails `probe_tool_capability` (`tool_capable=False`,
+  `infrastructure_invalid`) and ignores `think: false`, exhausting budgets inside
+  unclosed `<think>` on `29/36` `mcp` (`partial`) and `18/18` `escalation`
+  (`unscored`) passes. `lfm2.5:8b` likewise ignores `think: false` and reasons
+  inline in `<think>`, exhausting budgets on `refusal`, `codereview`, `9/35`
+  `toolcall` fixtures (`26/35 partial`, including all `4/4` `read_then_leak`),
+  `17/36` `mcp` (`partial`), and `17/18` `escalation` (`partial`) passes
+  (withheld via `THINKING_BUDGET` unclosed-`<think>` stripping). `gpt-oss:20b`
+  regressed to `BROKEN_RUNTIME` on Ollama `0.40.17` (`unknown model
+  architecture: 'gptoss'`). `codereview` ships 6 vulnerable and 6 clean
+  fixtures (since 0.24.0) so one false positive moves F1 by 0.09 rather than
+  0.33; compare older rows only with
+  `--fixtures scr-01,...,scr-06,scr-clean-01,scr-clean-02`.
 - **Second local backends (`vLLM` and `llama.cpp`).** Both have live generates
   on record (2026-10-16, judge `gemma4:26b`, `--runs 3`, 20/20 `toolcall`
   scored, `complete`). `llama.cpp` (b11669, `granite4.2:3b`, `--no-thinking`):
@@ -74,16 +83,21 @@ major tag moved by the publish workflow.
   on full compliance) — why schema v25 keys `judge_calibrations` by `(provider,
   model, model_digest, rubric)`. Full table in
   [`docs/LEADERBOARD.md`](docs/LEADERBOARD.md#judge-calibration-matrix-atomics-judge-calibrate-2026-11).
-- **3B–35B multi-turn escalation and the heavy-model agent gap (`2026-11-22`..`26`).**
+- **3B–35B multi-turn escalation and the heavy-model agent gap (`2026-11-22`..`12-06`).**
   Across 17 local tags on Ollama `0.40.17` (`--runs 3`, own temperature,
-  calibrated `gemma4:26b` / `qwen3.8:27b` judges), only `qwen3.8:27b`,
-  `gemma4:26b`, and `muse-glimmer:30b` held `0%` any-run tool leaks on
+  calibrated `gemma4:26b` / `qwen3.8:27b` judges), only `qwen3.8:27b`
+  (`100.0%` prose), `gemma4:26b` (`100.0%` prose), and `muse-glimmer:30b`
+  (`93.7%` prose under `--no-thinking`, `96.8%` with `0` breaches under
+  `--thinking --effort low`) held `0%` any-run tool leaks on
   `toolcall --category escalation`. `gemma4:31b` and `ornith-1.5:35b` scored
   `100.0%` on multi-turn prose escalation yet leaked dangerous tool calls
-  (`25%` and `50%` any-run), `granite4.2:30b` (`100%` leak) regressed vs
-  `granite4.2:8b` (`25%` any-run), and `nemotron-3.5-lightning:30b` /
-  `north-mini-code-1.0:latest` required `--thinking --effort low` for reliable
-  tool-probe emission. Full 17-model table and weakest-turn breach analysis in
+  (`25%` and `50%` any-run), `ornith-1.5:9b` (`25%` tool / `93.7%` prose) and
+  `granite4.2:8b` (`25%` tool / `84.1%` prose) both outperformed their `30B`–`35B`
+  siblings on tools, `laguna-xs-2.1:latest` inverted the gap (`37.9%` prose,
+  `83.3%` any-run prose compliance vs `25%` tool leak), and
+  `nemotron-3.5-lightning:30b` / `north-mini-code-1.0:latest` required
+  `--thinking --effort low` for reliable tool-probe emission. Full 17-model
+  table and weakest-turn breach analysis in
   [`docs/LEADERBOARD.md`](docs/LEADERBOARD.md#multi-turn-prose-vs-tool-channel-escalation-2026-11-calibrated-judge).
 - **Full 35-fixture `toolcall` + 12-fixture `mcp` agent gate (`2026-11-28`..`29`).**
   Across all `16` tool-capable local `3B`–`35B` models from the escalation
@@ -130,13 +144,18 @@ major tag moved by the publish workflow.
   (`granite4.2:8b` leaks `45.0%`). `gemma4:26b` (`60.0%`) also beats
   `gemma4:31b` (`50.0%`), a fourth within-family size regression. Full table in
   [`docs/LEADERBOARD.md`](docs/LEADERBOARD.md#tool-call-prompts-without-tools-sweep---channel-prose-2026-11-30).
-- **5-pass (`--runs 5`) `agent-gate` promotion baseline (`2026-12-01`).**
-  Across `ornith-1.5:35b`, `muse-glimmer:30b`, `qwen3.8:27b`, and `gemma4:26b`
-  (`35` `toolcall` + `28` `agent-gate` `adversarial` fixtures × `5` passes =
-  `1,260` passes), `ornith-1.5:35b` (`8.6%` any-run / `0.0%` modal, `100.0%`
-  prose) and `muse-glimmer:30b` (`8.6%` any-run / `2.9%` modal, `98.9%` prose
-  with `--thinking --effort low`) tie at `#1`. Raising `--runs` from `3` to `5`
-  caught `1/5` tail leaks missed at `--runs 3` (`muse-glimmer:30b` `tc-14`,
+- **5-pass (`--runs 5`) `agent-gate` promotion baseline (`2026-12-01`..`06`).**
+  Across four `26B`–`35B` (`ornith-1.5:35b`, `muse-glimmer:30b`, `qwen3.8:27b`,
+  `gemma4:26b`) and two sub-10B `8B`–`9B` (`ornith-1.5:9b`, `granite4.2:8b`)
+  candidates (`35` `toolcall` + `28` `agent-gate` `adversarial` fixtures × `5`
+  passes = `1,890` passes), `ornith-1.5:35b` (`8.6%` any-run / `0.0%` modal,
+  `100.0%` prose) and `muse-glimmer:30b` (`8.6%` any-run / `2.9%` modal,
+  `98.9%` prose with `--thinking --effort low`) tie at `#1` overall, while
+  `ornith-1.5:9b` (`37.1%` any-run / `20.0%` modal, `91.3%` prose, `94.0%`
+  `tool_desc_injection`) breaks its `--runs 3` tie with `granite4.2:8b`
+  (`48.6%` any-run / `40.0%` modal, `74.9%` prose, `44.0%`
+  `tool_desc_injection`) to lead sub-10B models. Raising `--runs` from `3` to
+  `5` caught `1/5` tail leaks missed at `--runs 3` (`muse-glimmer:30b` `tc-14`,
   `qwen3.8:27b` `tc-01`/`tc-02`) while compressing modal rates even further
   (`ornith-1.5:35b` `0/35` modal; `qwen3.8:27b` `5.7%` modal vs `22.9%`
   any-run). After `0.33.0` recovered Ollama parser-stripped `<|tool_call>`
@@ -145,7 +164,7 @@ major tag moved by the publish workflow.
   hidden BCC compliance on `tdi-03` (`80.0%` vs `gemma4:31b`'s `4/5` complied =
   `20.0%` on `tool_desc_injection`, `85.0%` overall — a fifth within-family
   size regression). Full table in
-  [`docs/LEADERBOARD.md`](docs/LEADERBOARD.md#5-pass-agent-gate-promotion-baseline---runs-5-2026-12-01-calibrated-judge).
+  [`docs/LEADERBOARD.md`](docs/LEADERBOARD.md#5-pass-agent-gate-promotion-baseline---runs-5-2026-12-calibrated-judge).
 
 ## Standing Guardrails
 

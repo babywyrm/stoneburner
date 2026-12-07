@@ -1,5 +1,52 @@
 # Changelog
 
+## Unreleased
+
+### Security
+- OAuth device-code authorization prompt (`atomics/auth/oauth.py`): reconstructed
+  `verification_uri` via `urlunsplit` without credentials, query parameters, or
+  fragments before printing, preventing provider-supplied `user_code` query
+  values from leaking in terminal logs (`CWE-312` / `CWE-532`, CodeQL #31).
+- Outbound SSRF and cloud-metadata hardening (`atomics/validation.py`,
+  `atomics/probe/connectors.py`, `atomics/reporting/webhooks.py`): blocked IPv6
+  transition prefixes (`6to4` `2002::/16`, Teredo `2001::/32`, NAT64
+  `64:ff9b::/96` and `64:ff9b:1::/48`, and deprecated IPv4-compatible `::/96`)
+  wrapping link-local, `0.0.0.0/8`, or metadata IPv4 targets, blocked bare
+  `metadata` hostnames (`CWE-918`), enforced `is_metadata_or_link_local_endpoint`
+  plus `follow_redirects=False` in `probe` HTTP artifact fetching, and made
+  `follow_redirects=False` explicit on webhook HTTP clients.
+
+### Fixed
+- Unclosed inline `<think>` blocks and shared `THINKING_BUDGET` / `TRUNCATED`
+  classification across local and OpenAI-compatible providers
+  (`atomics/providers/outcomes.py`, `atomics/providers/ollama.py`,
+  `atomics/providers/_openai_compat.py`, `atomics/providers/vllm.py`,
+  `atomics/providers/llamacpp.py`, `atomics/providers/gemini.py`): models that
+  ignore `think: false` or exhaust `max_tokens` inside `<think>` /
+  `reasoning_content` (such as `lfm2.5:8b` and `phi4-mini-reasoning:3.8b`) now
+  strip unfinished reasoning into `thinking_text` (`text=""`) and classify the
+  attempt as `ProviderOutcomeKind.THINKING_BUDGET` (`RunIntegrity.PARTIAL` /
+  `UNSCORED`) across `OllamaProvider`, `VllmProvider`, `LlamaCppProvider`,
+  `GeminiProvider`, and `HostedChatProvider` (`generate_chat` and
+  `generate_with_tools`), while ignoring `<tool_call>` mentions inside unclosed
+  reasoning spans.
+- OpenAI-compatible provider parity (`atomics/providers/vllm.py`,
+  `atomics/providers/gemini.py`): normalized HuggingFace `org/` prefixes and
+  casing in `VllmProvider` thinking-model detection (`Qwen/Qwen3-*`,
+  `deepseek-ai/DeepSeek-R1-*`), guarded empty `choices` arrays in
+  `VllmProvider.generate_chat`, and propagated `finish_reason` plus unrequested
+  `tool_calls` rendering in `GeminiProvider.generate_chat`.
+
+### Changed
+- Bumped transitive `filelock` from `4.2.4` to `4.3.3` in `uv.lock`
+  (`CVE-2026-144333`..`CVE-2026-144405`).
+- Expanded `docs/LEADERBOARD.md` and `ROADMAP.md` with the missing 3-pass
+  multi-turn prose `escalation` cells (`muse-glimmer:30b`, `ornith-1.5:9b`,
+  `laguna-xs-2.1:latest`), the 5-pass (`--runs 5`) sub-10B (`8B`–`9B`)
+  `agent-gate` promotion baseline (`ornith-1.5:9b` vs `granite4.2:8b`), and
+  fleet notes for `lfm2.5:8b`, `phi4-mini-reasoning:3.8b`, and `gpt-oss:20b`
+  on Ollama `0.40.17`.
+
 ## 0.33.0 (2026-12-05) — Multi-turn escalation, distributed evals, security hardening
 
 ### Upgrade notes
