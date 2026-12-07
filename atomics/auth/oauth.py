@@ -23,10 +23,10 @@ from atomics.auth.store import CachedTokens, TokenStore
 
 logger = logging.getLogger("atomics.auth.oauth")
 
-_LOOPBACK_OAUTH_HOSTS: frozenset[str] = frozenset({"localhost", "127.0.0.1", "::1"})
+_LOOPBACK_HOSTS: frozenset[str] = frozenset({"localhost", "127.0.0.1", "::1"})
 
 
-def _validate_oauth_uri(uri: str, *, label: str, strip_query: bool = False) -> str:
+def _validate_endpoint_uri(uri: str, *, label: str, strip_query: bool = False) -> str:
     """Validate an OAuth endpoint or verification URI before opening or printing it."""
     if not uri or any(ord(ch) <= 32 or ord(ch) == 127 for ch in uri):
         raise ValueError(
@@ -36,7 +36,7 @@ def _validate_oauth_uri(uri: str, *, label: str, strip_query: bool = False) -> s
     if "@" in parsed.netloc:
         raise ValueError(f"{label}: embedded credentials not allowed")
     host = (parsed.hostname or "").lower()
-    is_loopback_http = parsed.scheme == "http" and host in _LOOPBACK_OAUTH_HOSTS
+    is_loopback_http = parsed.scheme == "http" and host in _LOOPBACK_HOSTS
     if parsed.scheme != "https" and not is_loopback_http:
         raise ValueError(f"{label}: must use https (or loopback http), got {parsed.scheme!r}")
     if not host:
@@ -116,10 +116,10 @@ class OAuthPKCEAuth(AuthStrategy):
 
     async def _browser_flow(self) -> CachedTokens:
         """PKCE authorization code flow with local redirect."""
-        auth_endpoint = _validate_oauth_uri(
+        auth_endpoint = _validate_endpoint_uri(
             self._profile.authorization_endpoint, label="authorization_endpoint"
         )
-        _validate_oauth_uri(self._profile.token_endpoint, label="token_endpoint")
+        _validate_endpoint_uri(self._profile.token_endpoint, label="token_endpoint")
         verifier, challenge = _generate_pkce()
         state = secrets.token_urlsafe(16)
 
@@ -154,10 +154,12 @@ class OAuthPKCEAuth(AuthStrategy):
         """Device authorization grant for headless environments."""
         if not self._profile.device_authorization_endpoint:
             raise RuntimeError(f"Profile {self._profile.name!r} does not support device code flow")
-        device_endpoint = _validate_oauth_uri(
+        device_endpoint = _validate_endpoint_uri(
             self._profile.device_authorization_endpoint, label="device_authorization_endpoint"
         )
-        token_endpoint = _validate_oauth_uri(self._profile.token_endpoint, label="token_endpoint")
+        token_endpoint = _validate_endpoint_uri(
+            self._profile.token_endpoint, label="token_endpoint"
+        )
 
         async with httpx.AsyncClient() as client:
             resp = await client.post(
@@ -171,7 +173,7 @@ class OAuthPKCEAuth(AuthStrategy):
             body = resp.json()
 
         raw_uri = body.get("verification_uri") or body.get("verification_uri_complete", "")
-        verification_uri = _validate_oauth_uri(
+        verification_uri = _validate_endpoint_uri(
             str(raw_uri), label="verification_uri", strip_query=True
         )
         user_code = _validate_terminal_safe(str(body.get("user_code", "")), label="user_code")
@@ -223,7 +225,9 @@ class OAuthPKCEAuth(AuthStrategy):
         raise TimeoutError("Device authorization timed out")
 
     async def _exchange_code(self, code: str, verifier: str, redirect_uri: str) -> CachedTokens:
-        token_endpoint = _validate_oauth_uri(self._profile.token_endpoint, label="token_endpoint")
+        token_endpoint = _validate_endpoint_uri(
+            self._profile.token_endpoint, label="token_endpoint"
+        )
         async with httpx.AsyncClient() as client:
             resp = await client.post(
                 token_endpoint,
@@ -239,7 +243,9 @@ class OAuthPKCEAuth(AuthStrategy):
             return self._parse_token_response(resp.json())
 
     async def _refresh(self, tokens: CachedTokens) -> CachedTokens:
-        token_endpoint = _validate_oauth_uri(self._profile.token_endpoint, label="token_endpoint")
+        token_endpoint = _validate_endpoint_uri(
+            self._profile.token_endpoint, label="token_endpoint"
+        )
         async with httpx.AsyncClient() as client:
             resp = await client.post(
                 token_endpoint,
