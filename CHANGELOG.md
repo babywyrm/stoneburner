@@ -1,5 +1,35 @@
 # Changelog
 
+## Unreleased
+
+### Security
+- IPv6 zone-ID canonicalization and SSRF defense (`atomics/validation.py`):
+  stripped IPv6 `scope_id` in `_is_blocked_ip` and `_canonical_endpoint_host`
+  (blocking `http://[fd00:ec2::254%eth0]` and `%25`-encoded zone variants that
+  previously bypassed `_CLOUD_METADATA_IPS` equality checks under `CWE-918`,
+  canonicalizing zone-scoped IPv6 against `allowed_hosts`, and rejecting
+  percent-encoded non-IPv6 hostnames).
+- Distributed coordinator validation and worker `--lock-host` provider lock
+  (`atomics/distributed/models.py`, `atomics/distributed/routes.py`,
+  `atomics/distributed/worker_runner.py`): validated `run_request.provider`
+  against `PROVIDER_NAMES`, rejected explicit `null` `iterations` with `422`
+  instead of crashing `_build_task_specs` / `execute_full_run` with `TypeError`,
+  and blocked caller `provider` / `judge_provider` overrides on `--lock-host`
+  workers while defaulting omitted `judge_provider` to the worker's locked
+  provider so judge traffic stays on the locked host.
+- Expanded secret redaction in `sanitize_error` and `probe` HTTP error reporting
+  (`atomics/validation.py`, `atomics/probe/connectors.py`): redacted Groq
+  (`gsk_*`), Gemini (`AIza*`), AWS STS (`ASIA*`), GitHub fine-grained/OAuth/App
+  (`github_pat_*`, `gho_*`, `ghs_*`, `ghu_*`, `ghr_*`), and Slack (`xox*-*`)
+  tokens plus Slack/Discord webhook capability URLs (`CWE-532`).
+- Target profile HTTP validation and redirect hardening
+  (`atomics/load/profiles.py`, `atomics/benchmark/qa_runner.py`,
+  `atomics/load/stress.py`, `atomics/load/soak.py`, `atomics/load/scenario.py`):
+  allowlisted `http.method` (`GET`/`POST`/`PUT`/`PATCH`/`DELETE`), rejected
+  empty or control-character-injected `http.headers` (`CWE-113`), and passed
+  `follow_redirects=False` explicitly on profile, QA, load, and scenario HTTP
+  clients.
+
 ## 0.33.1 (2026-12-08) — SSRF blocks, thinking parity, CVE fixes
 
 ### Security

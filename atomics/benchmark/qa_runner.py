@@ -286,7 +286,7 @@ async def run_qa_suite(
     suite = QASuiteResult(model=model, host=host)
     t0 = time.monotonic()
 
-    async with httpx.AsyncClient(timeout=httpx.Timeout(120.0)) as client:
+    async with httpx.AsyncClient(timeout=httpx.Timeout(120.0), follow_redirects=False) as client:
         for fixture in fixtures:
             try:
                 if profile is not None:

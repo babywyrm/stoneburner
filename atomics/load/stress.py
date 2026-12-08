@@ -452,7 +452,7 @@ async def run_stress_profile(
     t0 = time.monotonic()
     timeout = max(float(profile.http_timeout), 120.0) if profile.type == "http" else 300.0
 
-    async with httpx.AsyncClient(timeout=httpx.Timeout(timeout)) as client:
+    async with httpx.AsyncClient(timeout=httpx.Timeout(timeout), follow_redirects=False) as client:
         conc = 1
         while conc <= max_concurrency:
             phase = await _run_phase_profile(client, profile, conc, phase_seconds)

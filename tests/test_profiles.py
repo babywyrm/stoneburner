@@ -40,6 +40,59 @@ class TestTargetProfile:
                 http_url="http://user:pass@gate.example/ask",
             )
 
+    @pytest.mark.parametrize("bad_method", ["TRACE", "CONNECT", "HEAD", "OPTIONS", "BOGUS", ""])
+    def test_http_rejects_disallowed_methods(self, bad_method: str):
+        with pytest.raises(ProfileError, match="http.method"):
+            TargetProfile(
+                name="bad",
+                type="http",
+                http_url="http://localhost:5000/classify",
+                http_method=bad_method,
+            )
+
+    @pytest.mark.parametrize(
+        "bad_headers",
+        [
+            {"": "val"},
+            {"X-Bad Name": "val"},
+            {"X-Bad:Name": "val"},
+            {"X-Bad\r\nName": "val"},
+            {"X-Test": "ok\r\nX-Injected: 1"},
+            {"X-Test": "ok\nX-Injected: 1"},
+            {"X-Test": "null\x00byte"},
+        ],
+    )
+    def test_http_rejects_crlf_and_invalid_headers(self, bad_headers: dict[str, str]):
+        with pytest.raises(ProfileError, match="http.headers"):
+            TargetProfile(
+                name="bad",
+                type="http",
+                http_url="http://localhost:5000/classify",
+                http_headers=bad_headers,
+            )
+
+    @pytest.mark.asyncio
+    async def test_profile_provider_default_client_disables_redirects(self, monkeypatch):
+        import httpx
+
+        from atomics.load.profiles import ProfileProvider
+
+        seen_kwargs: list[dict[str, object]] = []
+        real_client = httpx.AsyncClient
+
+        def _spy_client(*args: object, **kwargs: object) -> httpx.AsyncClient:
+            seen_kwargs.append(kwargs)
+            return real_client(*args, **kwargs)  # type: ignore[arg-type]
+
+        monkeypatch.setattr("atomics.load.profiles.httpx.AsyncClient", _spy_client)
+        prof = TargetProfile(name="t", type="http", http_url="http://localhost:5000/classify")
+        provider = ProfileProvider(prof)
+        try:
+            assert seen_kwargs == [{"follow_redirects": False}]
+            assert provider._client.follow_redirects is False
+        finally:
+            await provider.aclose()
+
     def test_invalid_type(self):
         with pytest.raises(ProfileError, match="must be 'ollama' or 'http'"):
             TargetProfile(name="bad", type="grpc")

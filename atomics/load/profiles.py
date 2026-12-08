@@ -27,6 +27,9 @@ class ProfileError(ValueError):
     """Raised when a profile YAML is missing or invalid."""
 
 
+_ALLOWED_HTTP_METHODS: frozenset[str] = frozenset({"GET", "POST", "PUT", "PATCH", "DELETE"})
+
+
 @dataclass
 class TargetProfile:
     name: str
@@ -73,6 +76,27 @@ class TargetProfile:
             self.ollama_host = cleaned
         else:
             self.http_url = cleaned
+            method = self.http_method.strip().upper()
+            if method not in _ALLOWED_HTTP_METHODS:
+                raise ProfileError(
+                    f"Profile '{self.name}': http.method must be one of "
+                    f"{sorted(_ALLOWED_HTTP_METHODS)}, got {self.http_method!r}"
+                )
+            self.http_method = method
+            for hdr_name, hdr_val in self.http_headers.items():
+                if (
+                    not hdr_name
+                    or ":" in hdr_name
+                    or any(ord(ch) <= 32 or ord(ch) == 127 for ch in hdr_name)
+                ):
+                    raise ProfileError(
+                        f"Profile '{self.name}': invalid http.headers name {hdr_name!r}"
+                    )
+                if any((ord(ch) < 32 and ch != "\t") or ord(ch) == 127 for ch in hdr_val):
+                    raise ProfileError(
+                        f"Profile '{self.name}': http.headers[{hdr_name!r}] must not contain "
+                        "control characters"
+                    )
 
 
 def _confined_profile_catalog(root_dir: Path | None = None) -> dict[str, Path]:
@@ -389,7 +413,7 @@ class ProfileProvider(BaseProvider):
         client: httpx.AsyncClient | None = None,
     ) -> None:
         self._profile = profile
-        self._client = client or httpx.AsyncClient()
+        self._client = client or httpx.AsyncClient(follow_redirects=False)
 
     @property
     def profile(self) -> TargetProfile:

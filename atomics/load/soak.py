@@ -501,7 +501,7 @@ async def run_soak_profile(
                 on_sample(sample)
 
     timeout = max(float(profile.http_timeout), 120.0) if profile.type == "http" else 300.0
-    async with httpx.AsyncClient(timeout=httpx.Timeout(timeout)) as client:
+    async with httpx.AsyncClient(timeout=httpx.Timeout(timeout), follow_redirects=False) as client:
         workers_list = [asyncio.create_task(_worker(client, i)) for i in range(concurrency)]
         sampler_task = asyncio.create_task(_sampler())
 

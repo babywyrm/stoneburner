@@ -138,7 +138,7 @@ async def run_scenario(
 
     scenario = ScenarioResult()
 
-    async with httpx.AsyncClient() as client:
+    async with httpx.AsyncClient(follow_redirects=False) as client:
         if not skip_baseline:
             for spec in specs:
                 lp = loaded_profiles.get(spec.name)

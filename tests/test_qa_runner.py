@@ -571,6 +571,27 @@ class TestQARunnerProfileMode:
         assert "profile" in sig.parameters
         assert sig.parameters["profile"].default is None
 
+    @pytest.mark.asyncio
+    async def test_run_qa_suite_explicitly_disables_redirects(self):
+        import httpx
+
+        fixture = QAFixture(id="t", prompt="q", must_match="any")
+        seen_kwargs: list[dict] = []
+        real_client = httpx.AsyncClient
+
+        def _spy_client(*args, **kwargs):
+            seen_kwargs.append(kwargs)
+            return real_client(*args, **kwargs)
+
+        with (
+            patch("atomics.benchmark.qa_runner.httpx.AsyncClient", side_effect=_spy_client),
+            patch("httpx.AsyncClient.post", side_effect=_ollama_reply("ok")),
+        ):
+            await run_qa_suite("model", "http://h", [fixture])
+
+        assert len(seen_kwargs) == 1
+        assert seen_kwargs[0].get("follow_redirects") is False
+
 
 # ── CLI ───────────────────────────────────────────────────────────────────────
 
