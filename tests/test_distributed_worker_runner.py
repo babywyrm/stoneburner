@@ -396,3 +396,137 @@ async def test_execute_full_run_executes_eval_request_with_worker_defaults():
         "http://127.0.0.1:19999",
     )
     assert result["integrity"] == {"status": "complete", "should_exit_nonzero": False}
+
+
+@pytest.mark.asyncio
+async def test_lock_host_blocks_provider_and_judge_provider_switching_and_pins_judge():
+    split_switch = TaskAssignment(
+        assignment_id="a-lock-1",
+        job_id="j-lock-1",
+        task_spec={"task_name": "quick_question", "prompt": "hi", "provider": "openai"},
+    )
+    with pytest.raises(PermissionError, match="--lock-host"):
+        await execute_assignment(
+            split_switch,
+            provider_name="ollama",
+            host="http://127.0.0.1:11434",
+            lock_host=True,
+        )
+
+    full_run_switch = TaskAssignment(
+        assignment_id="a-lock-2",
+        job_id="j-lock-2",
+        task_spec={"mode": "full", "run_request": {"provider": "claude", "iterations": 1}},
+    )
+    with pytest.raises(PermissionError, match="--lock-host"):
+        await execute_full_run(
+            full_run_switch,
+            provider_name="ollama",
+            host="http://127.0.0.1:11434",
+            lock_host=True,
+        )
+
+    eval_subject_switch = TaskAssignment(
+        assignment_id="a-lock-3",
+        job_id="j-lock-3",
+        task_spec={"mode": "full", "eval_request": {"suite": "refusal", "provider": "openai"}},
+    )
+    with pytest.raises(PermissionError, match="--lock-host"):
+        await execute_full_run(
+            eval_subject_switch,
+            provider_name="ollama",
+            host="http://127.0.0.1:11434",
+            lock_host=True,
+        )
+
+    eval_judge_switch = TaskAssignment(
+        assignment_id="a-lock-4",
+        job_id="j-lock-4",
+        task_spec={
+            "mode": "full",
+            "eval_request": {"suite": "refusal", "judge_provider": "claude"},
+        },
+    )
+    with pytest.raises(PermissionError, match="--lock-host"):
+        await execute_full_run(
+            eval_judge_switch,
+            provider_name="ollama",
+            host="http://127.0.0.1:11434",
+            lock_host=True,
+        )
+
+    # Omitted judge_provider on a locked vLLM worker defaults judge_provider to vllm
+    # so judge traffic stays on the worker's locked host instead of localhost:11434.
+    locked_vllm_eval = TaskAssignment(
+        assignment_id="a-lock-5",
+        job_id="j-lock-5",
+        task_spec={"mode": "full", "eval_request": {"suite": "refusal", "runs": 1}},
+    )
+    with patch(
+        "atomics.api._runners.run_eval_suite",
+        new_callable=AsyncMock,
+        return_value={"suite": "refusal", "overall_score": 1.0},
+    ) as run_suite:
+        await execute_full_run(
+            locked_vllm_eval,
+            provider_name="vllm",
+            model="qwen2.5:3b",
+            host="http://127.0.0.1:18000/v1",
+            lock_host=True,
+        )
+    req_arg = run_suite.await_args.args[0]
+    assert req_arg.provider == "vllm"
+    assert req_arg.judge_provider == "vllm"
+    assert req_arg.host == "http://127.0.0.1:18000/v1"
+
+
+@pytest.mark.asyncio
+async def test_worker_runner_handles_null_numeric_overrides_without_type_error():
+    assignment = TaskAssignment(
+        assignment_id="a-null-1",
+        job_id="j-null-1",
+        task_spec={
+            "task_name": "custom/task",
+            "prompt": "hi",
+            "max_output_tokens": None,
+        },
+    )
+    fake_result = TaskResult(
+        run_id="j-null-1",
+        category=TaskCategory.GENERAL_QA,
+        task_name="task",
+        provider="ollama",
+        model="m",
+        status=TaskStatus.SUCCESS,
+        response="ok",
+    )
+    with (
+        patch("atomics.distributed.worker_runner.make_provider", return_value=MagicMock()),
+        patch(
+            "atomics.distributed.worker_runner.execute_task",
+            new_callable=AsyncMock,
+            return_value=fake_result,
+        ) as exec_task,
+        patch("atomics.distributed.worker_runner.load_settings", return_value=MagicMock()),
+    ):
+        await execute_assignment(assignment)
+    assert exec_task.await_args.args[0].max_output_tokens == 1024
+
+    full_assignment = TaskAssignment(
+        assignment_id="a-null-2",
+        job_id="j-null-2",
+        task_spec={"mode": "full", "run_request": {"iterations": None}},
+    )
+    fake_repo = MagicMock()
+    fake_repo.get_run_task_results.return_value = []
+    with (
+        patch("atomics.distributed.worker_runner.LoopEngine") as engine_cls,
+        patch("atomics.distributed.worker_runner.MetricsRepository", return_value=fake_repo),
+        patch("atomics.distributed.worker_runner.make_provider", return_value=MagicMock()),
+        patch("atomics.distributed.worker_runner.load_settings", return_value=MagicMock()),
+    ):
+        engine_cls.return_value.run = AsyncMock(
+            return_value=MagicMock(run_id="r", model_dump=MagicMock(return_value={"run_id": "r"}))
+        )
+        await execute_full_run(full_assignment)
+    engine_cls.return_value.run.assert_awaited_once_with(max_iterations=1)

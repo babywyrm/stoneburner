@@ -53,7 +53,12 @@ def _pinned_execution(run_request: dict[str, Any]) -> dict[str, str]:
 def _build_task_specs(run_request: dict[str, Any]) -> list[dict[str, Any]]:
     """Build one catalog-backed task spec per iteration for split runs."""
     tier = _parse_tier(run_request.get("tier", "baseline"))
-    iterations = int(run_request.get("iterations", 1))
+    raw_iterations = run_request.get("iterations")
+    iterations = (
+        int(raw_iterations)
+        if isinstance(raw_iterations, int) and not isinstance(raw_iterations, bool)
+        else 1
+    )
     pinned = _pinned_execution(run_request)
     runtime = str(run_request.get("runtime", "python"))
     extras: dict[str, Any] = {}

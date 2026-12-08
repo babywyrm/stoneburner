@@ -420,3 +420,23 @@ def test_distributed_eval_request_validation_and_integrity_rollup(tmp_path):
         summary = json.loads(job["summary_json"])
         assert summary["integrity"] == {"status": "partial", "should_exit_nonzero": True}
         assert summary["estimated_cost_usd"] == 0.35
+
+
+def test_distributed_run_request_rejects_null_iterations_unknown_provider_and_zoned_imds(client):
+    null_it = client.post(
+        "/api/v1/distributed/runs",
+        json={"mode": "split", "run_request": {"iterations": None}},
+    )
+    assert null_it.status_code == 422
+
+    bad_prov = client.post(
+        "/api/v1/distributed/runs",
+        json={"mode": "split", "run_request": {"provider": "not-a-provider"}},
+    )
+    assert bad_prov.status_code == 422
+
+    zoned_imds = client.post(
+        "/api/v1/distributed/runs",
+        json={"mode": "split", "run_request": {"host": "http://[fd00:ec2::254%eth0]:80"}},
+    )
+    assert zoned_imds.status_code == 403

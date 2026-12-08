@@ -94,14 +94,31 @@ def _resolve_task_definition(task_spec: dict[str, Any]) -> tuple[TaskDefinition,
     except ValueError:
         complexity = TaskComplexity.MODERATE
 
+    raw_max_tokens = task_spec.get("max_output_tokens")
+    max_output_tokens = (
+        int(raw_max_tokens)
+        if isinstance(raw_max_tokens, int)
+        and not isinstance(raw_max_tokens, bool)
+        and raw_max_tokens > 0
+        else 1024
+    )
     task = TaskDefinition(
         category=category,
         name=task_name,
         prompt_template="{prompt}",
         complexity=complexity,
-        max_output_tokens=int(task_spec.get("max_output_tokens", 1024)),
+        max_output_tokens=max_output_tokens,
     )
     return task, prompt
+
+
+def _enforce_locked_provider(
+    pinned: object, worker_provider: str, *, field: str = "provider"
+) -> None:
+    if pinned is None:
+        return
+    if not isinstance(pinned, str) or pinned.strip().lower() != worker_provider.strip().lower():
+        raise PermissionError(f"worker --lock-host forbids caller {field} overrides")
 
 
 def _pinned_execution(task_spec: dict[str, Any]) -> tuple[str | None, str | None]:
@@ -147,10 +164,12 @@ async def execute_assignment(
 ) -> dict[str, Any]:
     """Execute a single distributed assignment and return a serializable result."""
     compiled_allowed = _compile_worker_allowed_hosts(allowed_hosts)
-    if lock_host and any(
-        assignment.task_spec.get(k) for k in ("host", "ollama_host", "vllm_host", "gateway_url")
-    ):
-        raise PermissionError("worker --lock-host forbids caller host overrides")
+    if lock_host:
+        if any(
+            assignment.task_spec.get(k) for k in ("host", "ollama_host", "vllm_host", "gateway_url")
+        ):
+            raise PermissionError("worker --lock-host forbids caller host overrides")
+        _enforce_locked_provider(assignment.task_spec.get("provider"), provider_name)
     pinned_provider, pinned_model = _pinned_execution(assignment.task_spec)
     provider_name = pinned_provider or provider_name
     model = pinned_model or model
@@ -242,10 +261,13 @@ async def execute_full_run(
     if raw_eval is not None:
         if not isinstance(raw_eval, dict):
             raise TypeError("eval_request must be a dict")
-        if lock_host and (
-            raw_eval.get("host") or raw_eval.get("judge_host") or raw_eval.get("profile")
-        ):
-            raise PermissionError("worker --lock-host forbids caller host overrides")
+        if lock_host:
+            if raw_eval.get("host") or raw_eval.get("judge_host") or raw_eval.get("profile"):
+                raise PermissionError("worker --lock-host forbids caller host overrides")
+            _enforce_locked_provider(raw_eval.get("provider"), provider_name)
+            _enforce_locked_provider(
+                raw_eval.get("judge_provider"), provider_name, field="judge_provider"
+            )
         from atomics.api._runners import (
             eval_uses_judge,
             resolve_judge_host_input,
@@ -255,6 +277,8 @@ async def execute_full_run(
 
         eval_payload = dict(raw_eval)
         eval_payload["provider"] = eval_payload.get("provider") or provider_name
+        if lock_host and not eval_payload.get("judge_provider"):
+            eval_payload["judge_provider"] = provider_name
         if not eval_payload.get("model") and model is not None:
             eval_payload["model"] = model
         if not eval_payload.get("host") and host is not None:
@@ -306,10 +330,10 @@ async def execute_full_run(
     run_request = assignment.task_spec.get("run_request", {})
     if not isinstance(run_request, dict):
         raise TypeError("run_request must be a dict")
-    if lock_host and any(
-        run_request.get(k) for k in ("host", "ollama_host", "vllm_host", "gateway_url")
-    ):
-        raise PermissionError("worker --lock-host forbids caller host overrides")
+    if lock_host:
+        if any(run_request.get(k) for k in ("host", "ollama_host", "vllm_host", "gateway_url")):
+            raise PermissionError("worker --lock-host forbids caller host overrides")
+        _enforce_locked_provider(run_request.get("provider"), provider_name)
 
     effective_provider = run_request.get("provider") or provider_name
     effective_model = run_request.get("model") or model
@@ -335,7 +359,12 @@ async def execute_full_run(
     except ValueError:
         tier = BurnTier.BASELINE
 
-    iterations = int(run_request.get("iterations", 1))
+    raw_iterations = run_request.get("iterations")
+    iterations = (
+        int(raw_iterations)
+        if isinstance(raw_iterations, int) and not isinstance(raw_iterations, bool)
+        else 1
+    )
     budget = run_request.get("budget")
     interval = run_request.get("interval")
     thinking = run_request.get("thinking")

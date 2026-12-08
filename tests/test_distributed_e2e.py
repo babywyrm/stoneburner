@@ -178,7 +178,7 @@ async def test_end_to_end_full_run(client):
         "/api/v1/distributed/runs",
         json={
             "mode": "full",
-            "run_request": {"iterations": 3, "interval": 0, "tier": "ez", "provider": "fake"},
+            "run_request": {"iterations": 3, "interval": 0, "tier": "ez", "provider": "ollama"},
         },
     )
     assert run_resp.status_code == 202

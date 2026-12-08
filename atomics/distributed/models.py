@@ -137,8 +137,16 @@ class DistributedRunRequest(BaseModel):
             raw_prov = out["provider"]
             if not isinstance(raw_prov, str) or not raw_prov.strip():
                 raise ValueError("run_request.provider must be a non-empty string")
-            out["provider"] = raw_prov.strip().lower()
-        if "iterations" in out and out["iterations"] is not None:
+            cleaned_prov = raw_prov.strip().lower()
+            from atomics.providers.factory import PROVIDER_NAMES
+
+            if cleaned_prov not in PROVIDER_NAMES:
+                raise ValueError(
+                    f"Unknown run_request.provider {raw_prov!r}. "
+                    f"Expected one of: {', '.join(PROVIDER_NAMES)}"
+                )
+            out["provider"] = cleaned_prov
+        if "iterations" in out:
             it = out["iterations"]
             if (
                 isinstance(it, bool)
