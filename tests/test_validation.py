@@ -97,6 +97,40 @@ class TestValidateEndpointUrl:
         assert is_metadata_or_link_local_endpoint("http://[::1]:11434") is False
         assert is_metadata_or_link_local_endpoint("http://[2001:db8::1]:8000") is False
 
+    @pytest.mark.parametrize(
+        "zoned_ssrf_url",
+        [
+            "http://[fd00:ec2::254%eth0]:80",
+            "http://[fd00:ec2::254%25eth0]:80",
+            "http://[fe80::1%25lo0]:11434",
+            "http://[::ffff:169.254.169.254%25eth0]:80",
+        ],
+    )
+    def test_blocks_ipv6_zone_scoped_cloud_metadata_and_link_local(self, zoned_ssrf_url: str):
+        from atomics.validation import is_metadata_or_link_local_endpoint
+
+        assert is_metadata_or_link_local_endpoint(zoned_ssrf_url) is True
+
+    def test_canonicalizes_ipv6_zone_id_for_allowlist_and_rejects_bad_percent_hosts(self):
+        from atomics.validation import (
+            is_endpoint_allowed,
+            is_metadata_or_link_local_endpoint,
+            parse_allowed_endpoint,
+        )
+
+        allowed = [parse_allowed_endpoint("http://[::1]:11434")]
+        assert is_endpoint_allowed("http://[::1%25lo0]:11434", allowed) is True
+        assert is_endpoint_allowed("http://[::1%lo0]:11434", allowed) is True
+
+        for malformed in (
+            "http://169.254.169.254%25foo:80",
+            "http://metadata%2egoogle.internal:80",
+            "http://[fd00:ec2::254%]:80",
+            "http://[fd00:ec2::254%25]:80",
+        ):
+            with pytest.raises(ValueError):
+                is_metadata_or_link_local_endpoint(malformed)
+
 
 class TestSanitizeError:
     def test_strips_bearer_token(self):
@@ -227,3 +261,51 @@ class TestSanitizeError:
         assert "s3cr3tPass!" not in result
         assert "admin:" not in result
         assert "https://[REDACTED]@gateway.example.com/v1/chat" in result
+
+    @pytest.mark.parametrize(
+        ("prefix", "body", "context"),
+        [
+            ("gsk_", "testpayload" * 3, "Groq 401 for key {s}"),
+            ("AIza", "SyTestPayload00000000000000000000000", "Gemini rejected {s} on request"),
+            ("ASIA", "IOSFODNN7EXAMPLE", "STS key {s} expired"),
+            ("github_pat_", "11testpayload0000000000_testpayload", "GitHub auth failed: {s}"),
+            ("gho_", "testpayload00000000000000", "OAuth token {s} revoked"),
+            ("ghs_", "testpayload00000000000000", "App token {s} expired"),
+            ("xoxb-", "000000000000-000000000000-testpayload000", "Slack error {s}"),
+        ],
+        ids=[
+            "groq",
+            "gemini",
+            "aws-sts",
+            "github-pat",
+            "github-oauth",
+            "github-app",
+            "slack-bot",
+        ],
+    )
+    def test_strips_provider_cloud_and_vcs_tokens(self, prefix: str, body: str, context: str):
+        secret = prefix + body
+        result = sanitize_error(RuntimeError(context.format(s=secret)))
+        assert secret not in result
+        assert secret[:8] not in result
+        assert "[REDACTED]" in result
+
+    @pytest.mark.parametrize(
+        ("host_and_prefix", "secret_fragment"),
+        [
+            (
+                "https://hooks.slack.com" + "/services/T00000000/B00000000/",
+                "SlackHookPlaceholder99",
+            ),
+            ("https://discord.com" + "/api/webhooks/123456789012345678/", "DiscordPlaceholder_99"),
+            ("https://canary.discord.com" + "/api/webhooks/987654321/", "CanaryPlaceholder_456"),
+        ],
+        ids=["slack-webhook", "discord-webhook", "discord-canary"],
+    )
+    def test_strips_slack_and_discord_webhook_secrets_from_urls(
+        self, host_and_prefix: str, secret_fragment: str
+    ):
+        webhook_url = host_and_prefix + secret_fragment
+        result = sanitize_error(RuntimeError(f"POST {webhook_url} returned 500"))
+        assert secret_fragment not in result
+        assert "[REDACTED]" in result

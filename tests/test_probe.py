@@ -819,3 +819,40 @@ def test_fetch_artifact_http_blocks_metadata_and_disables_redirects(monkeypatch)
     )
     assert asyncio.run(fetch_artifact(ok_target)) == "ok"
     assert seen_kwargs.get("follow_redirects") is False
+
+
+def test_fetch_artifact_http_redacts_webhook_secret_in_error(monkeypatch):
+    import asyncio
+
+    import httpx
+
+    from atomics.probe.config import ProbeTarget
+    from atomics.probe.connectors import ProbeConnectorError, fetch_artifact
+
+    secret_fragment = "ProbePlaceholder999"
+    secret_url = "https://hooks.slack.com" + "/services/T00000000/B00000000/" + secret_fragment
+
+    class FailingClient:
+        def __init__(self, **_kwargs: object) -> None:
+            pass
+
+        async def __aenter__(self) -> FailingClient:
+            return self
+
+        async def __aexit__(self, *_args: object) -> bool:
+            return False
+
+        def stream(self, _method: str, url: str):
+            raise httpx.ConnectError(f"failed connecting to {url}")
+
+    monkeypatch.setattr("httpx.AsyncClient", FailingClient)
+    target = ProbeTarget(
+        name="hook-check",
+        artifact_type="api-response",
+        source="http",
+        url=secret_url,
+    )
+    with pytest.raises(ProbeConnectorError) as exc_info:
+        asyncio.run(fetch_artifact(target))
+    assert secret_fragment not in str(exc_info.value)
+    assert "[REDACTED]" in str(exc_info.value)

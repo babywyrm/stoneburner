@@ -69,6 +69,8 @@ _NAT64_NETWORKS = (
 
 
 def _is_blocked_ip(ip: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
+    if isinstance(ip, ipaddress.IPv6Address) and ip.scope_id is not None:
+        ip = ipaddress.IPv6Address(int(ip))
     if (
         ip.is_link_local
         or ip.is_unspecified
@@ -100,13 +102,24 @@ def _canonical_endpoint_host(url: str, *, label: str = "host") -> str:
     if not raw_host:
         raise ValueError(f"{label}: missing hostname")
     ip: ipaddress.IPv4Address | ipaddress.IPv6Address
-    try:
-        ip = ipaddress.ip_address(raw_host)
-    except ValueError:
+    if "%" in raw_host:
+        addr_only, _, scope = raw_host.partition("%")
+        if scope.startswith("25"):
+            scope = scope[2:]
+        if not scope:
+            raise ValueError(f"{label}: invalid IPv6 zone identifier")
         try:
-            ip = ipaddress.IPv4Address(socket.inet_aton(raw_host))
-        except OSError:
-            return raw_host
+            ip = ipaddress.IPv6Address(addr_only)
+        except ValueError as exc:
+            raise ValueError(f"{label}: percent-encoding not allowed in hostname") from exc
+    else:
+        try:
+            ip = ipaddress.ip_address(raw_host)
+        except ValueError:
+            try:
+                ip = ipaddress.IPv4Address(socket.inet_aton(raw_host))
+            except OSError:
+                return raw_host
     if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:
         ip = ip.ipv4_mapped
     return str(ip)
@@ -174,8 +187,21 @@ def is_endpoint_allowed(
 
 
 _URL_USERINFO_PATTERN = re.compile(r"(https?://)[^/\s:@]+:[^/\s@]+@", re.IGNORECASE)
+_WEBHOOK_SECRET_URL_PATTERN = re.compile(
+    r"(https?://(?:hooks\.slack\.com/services"
+    r"|(?:[a-z0-9-]+\.)?discord(?:app)?\.com/api/webhooks/\d+)/)"
+    r"[^\s\"'<>;&,\])}]+",
+    re.IGNORECASE,
+)
 _TOKEN_PATTERNS = re.compile(
-    r"(Bearer\s+\S+|sk-[a-zA-Z0-9_-]{10,}|ghp_[a-zA-Z0-9]{20,}|AKIA[A-Z0-9]{16})",
+    r"(Bearer\s+\S+"
+    r"|sk-[a-zA-Z0-9_-]{10,}"
+    r"|gsk_[a-zA-Z0-9_-]{20,}"
+    r"|AIza[0-9A-Za-z_-]{35}"
+    r"|gh[pousr]_[a-zA-Z0-9]{20,}"
+    r"|github_pat_[a-zA-Z0-9_]{20,}"
+    r"|(?:AKIA|ASIA)[A-Z0-9]{16}"
+    r"|xox[baprs]-[a-zA-Z0-9-]{10,})",
     re.IGNORECASE,
 )
 _SECRET_ASSIGNMENT_PREFIX = r"""
@@ -238,6 +264,7 @@ def sanitize_error(exc: BaseException) -> str:
     """
     raw = str(exc) or repr(exc)
     sanitized = _URL_USERINFO_PATTERN.sub(r"\1[REDACTED]@", raw)
+    sanitized = _WEBHOOK_SECRET_URL_PATTERN.sub(r"\1[REDACTED]", sanitized)
     sanitized = _QUOTED_SECRET_PATTERN.sub(_redact_quoted_secret, sanitized)
     sanitized = _UNQUOTED_SECRET_PATTERN.sub(_redact_unquoted_secret, sanitized)
     sanitized = _TOKEN_PATTERNS.sub("[REDACTED]", sanitized)

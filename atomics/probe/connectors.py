@@ -91,6 +91,7 @@ async def _fetch_http(target: ProbeTarget, *, max_bytes: int) -> str:
                     content = content[:max_bytes]
             return content.decode("utf-8", errors="replace")
     except httpx.HTTPError as exc:
-        raise ProbeConnectorError(
-            f"HTTP fetch failed for target '{target.name}' ({url}): {sanitize_error(exc)}"
-        ) from exc
+        msg = sanitize_error(
+            RuntimeError(f"HTTP fetch failed for target '{target.name}' ({url}): {exc}")
+        )
+        raise ProbeConnectorError(msg) from exc
