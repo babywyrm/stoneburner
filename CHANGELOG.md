@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.33.1 (2026-12-08) — SSRF blocks, thinking parity, CVE fixes
 
 ### Security
 - OAuth device-code authorization prompt (`atomics/auth/oauth.py`): reconstructed
@@ -39,7 +39,12 @@
 
 ### Changed
 - Bumped transitive `filelock` from `4.2.4` to `4.3.3` in `uv.lock`
-  (`CVE-2026-144333`..`CVE-2026-144405`).
+  (`CVE-2026-144333`..`CVE-2026-144405`), plus routine runtime updates
+  (`boto3` `1.44.18`, `fastapi` `0.165.1`, `openai` `3.63.0`,
+  `pydantic-settings` `2.16.4`, `uvicorn` `0.55.0`).
+- Added same-ref `concurrency` cancellation to CI workflows (`.github/workflows/`)
+  while preserving scheduled scans, manual `eval-gate` dispatches, and release
+  publishes, and moved the Darwin CI leg to `macos-15-intel` (`docs/SUPPORT.md`).
 - Expanded `docs/LEADERBOARD.md` and `ROADMAP.md` with the missing 3-pass
   multi-turn prose `escalation` cells (`muse-glimmer:30b`, `ornith-1.5:9b`,
   `laguna-xs-2.1:latest`), the 5-pass (`--runs 5`) sub-10B (`8B`–`9B`)
