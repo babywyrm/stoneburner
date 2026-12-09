@@ -10,6 +10,7 @@ from typing import Any
 
 from atomics.distributed.models import (
     ANONYMOUS_OWNER,
+    MAX_DISTRIBUTED_BUDGET_USD,
     AssignmentStatus,
     DistributedJob,
     DistributedRunRequest,
@@ -20,7 +21,12 @@ from atomics.distributed.models import (
     WorkerRegisterRequest,
     WorkerStatus,
 )
-from atomics.distributed.rollup import AssignmentRecord, FleetRollup, build_rollup
+from atomics.distributed.rollup import (
+    AssignmentRecord,
+    FleetRollup,
+    assignment_cost_usd,
+    build_rollup,
+)
 
 
 class AssignmentRejectedError(Exception):
@@ -484,6 +490,37 @@ class Coordinator:
             (job_id,),
         ).fetchone()
         return str(row[0]) if row and row[0] else None
+
+    def cap_assignment_spend(self, job_id: str, assignment_id: str, reported_cost: float) -> float:
+        """Bound worker-reported spend to the job's remaining budget envelope."""
+        if reported_cost <= 0.0:
+            return 0.0
+        job = self.get_job(job_id)
+        cap = MAX_DISTRIBUTED_BUDGET_USD
+        if job is not None:
+            try:
+                req = json.loads(job.request_json)
+            except ValueError:
+                req = {}
+            if isinstance(req, dict):
+                eval_req = req.get("eval_request")
+                run_req = req.get("run_request")
+                raw_budget: object = None
+                if isinstance(eval_req, dict) and eval_req.get("budget_usd") is not None:
+                    raw_budget = eval_req["budget_usd"]
+                elif isinstance(run_req, dict) and run_req.get("budget") is not None:
+                    raw_budget = run_req["budget"]
+                if isinstance(raw_budget, int | float) and not isinstance(raw_budget, bool):
+                    declared = float(raw_budget)
+                    if declared > 0.0:
+                        cap = min(MAX_DISTRIBUTED_BUDGET_USD, max(declared * 2.0, declared + 0.50))
+        rows = self._conn.execute(
+            "SELECT result_json FROM distributed_assignments "
+            "WHERE job_id = ? AND status = ? AND assignment_id != ?",
+            (job_id, AssignmentStatus.COMPLETED.value, assignment_id),
+        ).fetchall()
+        prior = sum(assignment_cost_usd(r[0]) for r in rows)
+        return max(0.0, min(reported_cost, cap - prior))
 
     def get_job(self, job_id: str, *, owner: str | None = None) -> DistributedJob | None:
         """The job, or None if it is missing or `owner` is given and differs."""

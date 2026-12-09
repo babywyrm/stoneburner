@@ -47,6 +47,14 @@ def sanitize_request_id(raw: str | None) -> str | None:
     return raw
 
 
+def sanitize_log_token(raw: str, *, max_len: int = 512) -> str:
+    """Percent-encode control/whitespace chars so decoded paths cannot forge log lines."""
+    clipped = raw[:max_len]
+    return "".join(
+        f"%{ord(ch):02X}" if ord(ch) <= 0x20 or 0x7F <= ord(ch) <= 0x9F else ch for ch in clipped
+    )
+
+
 def new_request_id() -> str:
     return uuid.uuid4().hex[:16]
 
@@ -80,8 +88,8 @@ async def request_log_middleware(
             "request_id=%s caller=%s method=%s path=%s status=%d duration_ms=%.1f",
             request_id,
             caller,
-            request.method,
-            request.url.path,
+            sanitize_log_token(request.method, max_len=16),
+            sanitize_log_token(request.url.path, max_len=512),
             status,
             duration_ms,
         )

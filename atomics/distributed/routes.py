@@ -157,12 +157,16 @@ async def submit_result(
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
     if assignment is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Assignment not found")
-    cost = assignment_cost_usd(payload.result_json)
-    if cost > 0.0:
-        owner = coordinator.job_owner(assignment.job_id)
-        job_manager = getattr(request.app.state, "job_manager", None)
-        if owner is not None and isinstance(job_manager, JobManager):
-            job_manager.record_spend(owner, cost)
+    if assignment.status == AssignmentStatus.COMPLETED:
+        raw_cost = assignment_cost_usd(payload.result_json)
+        cost = coordinator.cap_assignment_spend(
+            assignment.job_id, assignment.assignment_id, raw_cost
+        )
+        if cost > 0.0:
+            owner = coordinator.job_owner(assignment.job_id)
+            job_manager = getattr(request.app.state, "job_manager", None)
+            if owner is not None and isinstance(job_manager, JobManager):
+                job_manager.record_spend(owner, cost)
     return {"status": assignment.status.value}
 
 

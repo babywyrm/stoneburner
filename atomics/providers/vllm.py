@@ -279,8 +279,12 @@ class VllmProvider(OpenAICompatibleTools, BaseProvider):
             ) from exc
 
         data = response.json()
+        if not isinstance(data, dict) or not isinstance(data.get("data", []), list):
+            raise ValueError("Invalid JSON payload from vLLM /models")
         results: list[dict[str, str | float | bool]] = []
         for entry in data.get("data", []):
+            if not isinstance(entry, dict):
+                continue
             name: str = entry.get("id", "")
             results.append(
                 {

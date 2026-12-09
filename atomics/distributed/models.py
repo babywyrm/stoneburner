@@ -1,12 +1,14 @@
 from __future__ import annotations
 
+import json
+import math
 from datetime import UTC, datetime
 from enum import StrEnum
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from atomics.validation import validate_endpoint_url
+from atomics.validation import is_metadata_or_link_local_endpoint, validate_endpoint_url
 
 # Same value as atomics.api.callers.ANONYMOUS_CALLER. Importing it would pull
 # FastAPI into every CLI start through atomics.api.
@@ -101,7 +103,10 @@ class WorkerRegisterRequest(BaseModel):
     def _valid_endpoint(cls, value: str | None) -> str | None:
         if value is None:
             return None
-        return validate_endpoint_url(value, label="worker endpoint")
+        cleaned = validate_endpoint_url(value, label="worker endpoint")
+        if is_metadata_or_link_local_endpoint(cleaned, label="worker endpoint"):
+            raise ValueError("worker endpoint: metadata and link-local endpoints are not allowed")
+        return cleaned
 
 
 class WorkerRegisterResponse(BaseModel):
@@ -247,4 +252,36 @@ class TaskResultSubmission(BaseModel):
     def _terminal_status(cls, value: AssignmentStatus) -> AssignmentStatus:
         if value not in (AssignmentStatus.COMPLETED, AssignmentStatus.FAILED):
             raise ValueError("status must be 'completed' or 'failed'")
+        return value
+
+    @field_validator("result_json")
+    @classmethod
+    def _valid_result_json(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        try:
+            parsed = json.loads(value)
+        except json.JSONDecodeError as exc:
+            raise ValueError("result_json must be valid JSON") from exc
+        if not isinstance(parsed, dict):
+            raise ValueError("result_json must be a JSON object")
+        cost_containers: list[dict[str, Any]] = [parsed]
+        summary = parsed.get("summary")
+        if isinstance(summary, dict):
+            cost_containers.append(summary)
+        for container in cost_containers:
+            for field_name in ("estimated_cost_usd", "total_cost_usd"):
+                if field_name not in container or container[field_name] is None:
+                    continue
+                raw = container[field_name]
+                if (
+                    isinstance(raw, bool)
+                    or not isinstance(raw, int | float)
+                    or not math.isfinite(raw)
+                    or not (0.0 <= float(raw) <= MAX_DISTRIBUTED_BUDGET_USD)
+                ):
+                    raise ValueError(
+                        f"result_json.{field_name} must be a finite number in "
+                        f"[0, {MAX_DISTRIBUTED_BUDGET_USD}]"
+                    )
         return value

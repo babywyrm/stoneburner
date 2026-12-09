@@ -1578,3 +1578,208 @@ class TestRemoteCodegenAndDefaultMetadataSsrf:
             assert "supersecret" not in detail
             assert "u:p@" not in detail
             assert "[REDACTED]" in detail
+
+
+class TestAccessLogWorkerSpendAndDiscoveryHardening:
+    def test_access_log_escapes_control_chars_and_ansi_in_decoded_path(
+        self, tmp_path, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        """Percent-decoded CRLF and ANSI sequences in request paths must never forge log lines."""
+        import logging
+
+        app = create_app(ServerSettings(api_keys={"k"}, db_path=tmp_path / "log.db"))
+        with (
+            TestClient(app, base_url="http://127.0.0.1") as tc,
+            caplog.at_level(logging.INFO, logger="atomics.api.request_log"),
+        ):
+            res = tc.get("/api/v1/jobs/ok%0AINFO%20request_id%3Dforged%0D%1b%5b31mred")
+            assert res.status_code == 401
+
+        records = [r.getMessage() for r in caplog.records if "request_id=" in r.getMessage()]
+        assert len(records) == 1
+        line = records[0]
+        assert "\n" not in line
+        assert "\r" not in line
+        assert "\x1b" not in line
+        assert " INFO request_id=forged" not in line
+
+    def test_worker_endpoints_enforce_caller_rate_limit_and_block_metadata_endpoint(
+        self, tmp_path
+    ) -> None:
+        """`--worker-api-key` must obey `--max-caller-rpm` and block metadata endpoints."""
+        now = [2000.0]
+        app = create_app(
+            ServerSettings(
+                api_keys={"submitter-k"},
+                worker_api_keys={"worker-k"},
+                db_path=tmp_path / "wrpm.db",
+                max_requests_per_minute_per_caller=2,
+            )
+        )
+        wh = {"X-API-Key": "worker-k"}
+        with TestClient(app, base_url="http://127.0.0.1") as tc:
+            app.state.rate_limiter._clock = lambda: now[0]
+
+            # Metadata / link-local worker endpoint is rejected at validation time.
+            bad_ep = tc.post(
+                "/api/v1/workers/register",
+                json={"endpoint": "http://169.254.169.254/latest/meta-data"},
+                headers=wh,
+            )
+            assert bad_ep.status_code == 422
+
+            now[0] += 5.0
+            ok_reg = tc.post("/api/v1/workers/register", json={}, headers=wh)
+            assert ok_reg.status_code == 200
+
+            # Third request within the 60s window from worker-k is rate-limited with 429.
+            now[0] += 5.0
+            throttled = tc.post("/api/v1/workers/register", json={}, headers=wh)
+            assert throttled.status_code == 429
+            assert "Retry-After" in throttled.headers
+
+    def test_worker_result_rejects_huge_or_malformed_cost_and_caps_job_spend(
+        self, tmp_path
+    ) -> None:
+        """Untrusted workers cannot poison submitter spend with 1e308, failed jobs, or overspend."""
+        import json
+
+        key_a = "submitter-spend-a"
+        worker_k = "untrusted-worker-k"
+        app = create_app(
+            ServerSettings(
+                api_keys={key_a},
+                worker_api_keys={worker_k},
+                db_path=tmp_path / "wspend.db",
+                max_spend_usd_per_caller=5.0,
+            )
+        )
+        ah = {"X-API-Key": key_a}
+        wh = {"X-API-Key": worker_k}
+        with TestClient(app, base_url="http://127.0.0.1") as tc:
+            wid = tc.post("/api/v1/workers/register", json={}, headers=wh).json()["worker_id"]
+            sub = tc.post(
+                "/api/v1/distributed/runs",
+                json={
+                    "mode": "split",
+                    "run_request": {"iterations": 2, "budget": 0.50},
+                },
+                headers=ah,
+            )
+            assert sub.status_code == 202
+
+            a1 = tc.get(f"/api/v1/workers/{wid}/jobs/next", headers=wh).json()["assignment_id"]
+            a2 = tc.get(f"/api/v1/workers/{wid}/jobs/next", headers=wh).json()["assignment_id"]
+
+            # 1. Malformed JSON or astronomical cost (1e308) is rejected with 422 (no Inf crash).
+            assert (
+                tc.post(
+                    f"/api/v1/workers/{wid}/jobs/{a1}/result",
+                    json={"status": "completed", "result_json": "not-json"},
+                    headers=wh,
+                ).status_code
+                == 422
+            )
+            assert (
+                tc.post(
+                    f"/api/v1/workers/{wid}/jobs/{a1}/result",
+                    json={
+                        "status": "completed",
+                        "result_json": json.dumps({"estimated_cost_usd": 1e308}),
+                    },
+                    headers=wh,
+                ).status_code
+                == 422
+            )
+
+            # 2. Failed assignment with forged result_json must not charge submitter.
+            from atomics.api.callers import caller_id_from_key
+
+            r_fail = tc.post(
+                f"/api/v1/workers/{wid}/jobs/{a1}/result",
+                json={
+                    "status": "failed",
+                    "error": "worker crashed",
+                    "result_json": json.dumps({"estimated_cost_usd": 4.99}),
+                },
+                headers=wh,
+            )
+            assert r_fail.status_code == 200
+            assert app.state.job_manager.caller_spend_usd(caller_id_from_key(key_a)) == 0.0
+
+            # 3. Completed assignment trying to bill $900 on a $0.50-budget job is capped so the
+            #    submitter's $5.00 server ceiling is NOT exhausted.
+            r_over = tc.post(
+                f"/api/v1/workers/{wid}/jobs/{a2}/result",
+                json={
+                    "status": "completed",
+                    "result_json": json.dumps({"estimated_cost_usd": 900.0}),
+                },
+                headers=wh,
+            )
+            assert r_over.status_code == 200
+
+            # Submitter can still submit a new job (not locked out by rogue worker).
+            still_ok = tc.post(
+                "/api/v1/distributed/runs",
+                json={"mode": "split", "run_request": {"iterations": 1, "budget": 0.50}},
+                headers=ah,
+            )
+            assert still_ok.status_code == 202
+
+    def test_caller_spend_repository_handles_infinity_without_overflow_error(
+        self, tmp_path
+    ) -> None:
+        """Corrupted `+Inf` in SQLite `caller_spend` must never raise `OverflowError`."""
+        import sqlite3
+
+        from atomics.storage.repository import MetricsRepository
+
+        db = tmp_path / "inf-spend.db"
+        repo = MetricsRepository(db)
+        try:
+            with pytest.raises(ValueError, match="cost_usd"):
+                repo.record_caller_spend("c1", 1e308)
+            raw = sqlite3.connect(str(db))
+            try:
+                raw.execute(
+                    "INSERT INTO caller_spend (caller_id, total_cost_usd, updated_at) "
+                    "VALUES ('corrupt', 1e999, '2026-12-08T00:00:00+00:00')"
+                )
+                raw.commit()
+            finally:
+                raw.close()
+            spend = repo.get_caller_spend("corrupt")
+            assert spend > 0.0
+        finally:
+            repo.close()
+
+    def test_discover_models_returns_sanitized_502_on_upstream_http_or_json_error(
+        self, tmp_path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Upstream HTTP 401/503 or bad JSON in `/api/v1/models` returns sanitized 502, not 500."""
+        import httpx
+
+        tok = "sk-" + "live-upstream-secret-token-123456"
+
+        class _BadAdapter:
+            async def list_models(self) -> list[dict[str, object]]:
+                req = httpx.Request("GET", "http://localhost:8000/v1/models")
+                resp = httpx.Response(503, request=req)
+                raise httpx.HTTPStatusError(
+                    f"503 upstream failed Authorization: Bearer {tok}",
+                    request=req,
+                    response=resp,
+                )
+
+            async def aclose(self) -> None:
+                return None
+
+        monkeypatch.setattr("atomics.api._discovery._provider", lambda *_a, **_k: _BadAdapter())
+        app = create_app(ServerSettings(api_keys={"k"}, db_path=tmp_path / "disc.db"))
+        with TestClient(app, base_url="http://127.0.0.1") as tc:
+            res = tc.get("/api/v1/models?provider=vllm", headers={"X-API-Key": "k"})
+            assert res.status_code == 502
+            body = res.json()["detail"]
+            assert tok not in body
+            assert "[REDACTED]" in body

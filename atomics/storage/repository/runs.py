@@ -127,6 +127,8 @@ class RunsMixin(RepositoryBase):
         rows = self._conn.execute(sql, params).fetchall()
         return [dict(r) for r in rows]
 
+    _MAX_CALLER_SPEND_USD = 1e12
+
     def get_caller_spend(self, caller_id: str) -> float:
         """Return cumulative USD spent by one API caller, or 0.0 if none recorded."""
         caller = caller_id.strip()
@@ -136,7 +138,14 @@ class RunsMixin(RepositoryBase):
             "SELECT total_cost_usd FROM caller_spend WHERE caller_id = ?",
             (caller,),
         ).fetchone()
-        return round(float(row[0]), 6) if row is not None else 0.0
+        if row is None:
+            return 0.0
+        val = float(row[0])
+        if math.isnan(val) or val <= 0.0:
+            return 0.0
+        if not math.isfinite(val) or val > self._MAX_CALLER_SPEND_USD:
+            return self._MAX_CALLER_SPEND_USD
+        return round(val, 6)
 
     def record_caller_spend(self, caller_id: str, cost_usd: float) -> float:
         """Atomically add positive finite USD spend for an API caller and return the new total."""
@@ -148,8 +157,12 @@ class RunsMixin(RepositoryBase):
             or not isinstance(cost_usd, int | float)
             or not math.isfinite(cost_usd)
             or cost_usd < 0.0
+            or float(cost_usd) > self._MAX_CALLER_SPEND_USD
         ):
-            raise ValueError(f"cost_usd must be a non-negative finite number, got {cost_usd!r}")
+            raise ValueError(
+                f"cost_usd must be a finite number in [0, {self._MAX_CALLER_SPEND_USD:g}], "
+                f"got {cost_usd!r}"
+            )
         amount = float(cost_usd)
         if amount == 0.0:
             return self.get_caller_spend(caller)
@@ -159,10 +172,10 @@ class RunsMixin(RepositoryBase):
             INSERT INTO caller_spend (caller_id, total_cost_usd, updated_at)
             VALUES (?, ?, ?)
             ON CONFLICT(caller_id) DO UPDATE SET
-                total_cost_usd = caller_spend.total_cost_usd + excluded.total_cost_usd,
+                total_cost_usd = MIN(caller_spend.total_cost_usd + excluded.total_cost_usd, ?),
                 updated_at = excluded.updated_at
             """,
-            (caller, amount, now),
+            (caller, amount, now, self._MAX_CALLER_SPEND_USD),
         )
         self._conn.commit()
         return self.get_caller_spend(caller)

@@ -462,8 +462,12 @@ class OllamaProvider(BaseProvider):
             ) from exc
 
         data = response.json()
+        if not isinstance(data, dict) or not isinstance(data.get("models", []), list):
+            raise ValueError("Invalid JSON payload from Ollama /api/tags")
         results: list[dict[str, str | float | bool]] = []
         for entry in data.get("models", []):
+            if not isinstance(entry, dict):
+                continue
             name: str = entry.get("name", "")
             size_bytes: int = entry.get("size", 0)
             details: dict[str, Any] = entry.get("details", {})

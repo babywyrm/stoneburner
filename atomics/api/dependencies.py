@@ -25,6 +25,19 @@ def get_auth(request: Request) -> AuthBackend:
     return cast(AuthBackend, request.app.state.auth)
 
 
+def _enforce_rate_limit(request: Request, caller: str) -> None:
+    rate_limiter = getattr(request.app.state, "rate_limiter", None)
+    if isinstance(rate_limiter, CallerRateLimiter):
+        try:
+            rate_limiter.check(caller)
+        except CallerRateLimitExceededError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail=str(exc),
+                headers={"Retry-After": str(exc.retry_after)},
+            ) from exc
+
+
 async def require_auth(request: Request, auth: AuthBackend = Depends(get_auth)) -> str:
     """Authenticate a submitter-facing request and identify the caller.
 
@@ -41,16 +54,7 @@ async def require_auth(request: Request, auth: AuthBackend = Depends(get_auth)) 
     # The logging middleware runs outside the dependency graph, so it reads the
     # caller from request state rather than from this return value.
     request.state.caller_id = caller
-    rate_limiter = getattr(request.app.state, "rate_limiter", None)
-    if isinstance(rate_limiter, CallerRateLimiter):
-        try:
-            rate_limiter.check(caller)
-        except CallerRateLimitExceededError as exc:
-            raise HTTPException(
-                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-                detail=str(exc),
-                headers={"Retry-After": str(exc.retry_after)},
-            ) from exc
+    _enforce_rate_limit(request, caller)
     return caller
 
 
@@ -69,4 +73,5 @@ async def require_worker_auth(
         )
     caller = auth.identify(request)
     request.state.caller_id = caller
+    _enforce_rate_limit(request, caller)
     return caller

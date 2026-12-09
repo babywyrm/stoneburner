@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from typing import Any
 
+import httpx
 from fastapi import HTTPException, status
 
 from atomics.api.models import ProviderTestRequest
@@ -42,7 +43,7 @@ async def list_models(provider: str, host: str | None) -> dict[str, Any]:
     adapter = _provider(name, None, host)
     try:
         models = await adapter.list_models()
-    except ConnectionError as exc:
+    except (ConnectionError, httpx.HTTPError, ValueError) as exc:
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY, detail=sanitize_error(exc)
         ) from exc
