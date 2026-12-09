@@ -64,7 +64,7 @@ class TargetProfile:
             raise ProfileError(f"Profile '{self.name}': ollama type requires ollama.host")
         if self.type == "http" and not self.http_url:
             raise ProfileError(f"Profile '{self.name}': http type requires http.url")
-        from atomics.validation import validate_endpoint_url
+        from atomics.validation import validate_endpoint_url, validate_http_headers
 
         endpoint = self.ollama_host if self.type == "ollama" else self.http_url
         label = "ollama.host" if self.type == "ollama" else "http.url"
@@ -83,20 +83,12 @@ class TargetProfile:
                     f"{sorted(_ALLOWED_HTTP_METHODS)}, got {self.http_method!r}"
                 )
             self.http_method = method
-            for hdr_name, hdr_val in self.http_headers.items():
-                if (
-                    not hdr_name
-                    or ":" in hdr_name
-                    or any(ord(ch) <= 32 or ord(ch) == 127 for ch in hdr_name)
-                ):
-                    raise ProfileError(
-                        f"Profile '{self.name}': invalid http.headers name {hdr_name!r}"
-                    )
-                if any((ord(ch) < 32 and ch != "\t") or ord(ch) == 127 for ch in hdr_val):
-                    raise ProfileError(
-                        f"Profile '{self.name}': http.headers[{hdr_name!r}] must not contain "
-                        "control characters"
-                    )
+            try:
+                self.http_headers = validate_http_headers(
+                    self.http_headers, label=f"Profile '{self.name}' http.headers"
+                )
+            except ValueError as exc:
+                raise ProfileError(str(exc)) from exc
 
 
 def _confined_profile_catalog(root_dir: Path | None = None) -> dict[str, Path]:

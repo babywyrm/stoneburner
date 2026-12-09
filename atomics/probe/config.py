@@ -23,8 +23,9 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Literal
 
-from atomics.validation import validate_endpoint_url
+from atomics.validation import validate_endpoint_url, validate_http_headers
 
+VALID_SOURCES = frozenset({"file", "http"})
 VALID_ARTIFACT_TYPES = frozenset(
     {
         "json-security-report",
@@ -69,11 +70,13 @@ def load_probe_config(config_path: Path) -> list[ProbeTarget]:
     except yaml.YAMLError as exc:
         raise ProbeConfigError(f"YAML parse error in {config_path}: {exc}") from exc
 
-    if not isinstance(raw, dict) or "targets" not in raw:
-        raise ProbeConfigError(f"{config_path}: expected a 'targets:' key at the top level.")
+    if not isinstance(raw, dict) or "targets" not in raw or not isinstance(raw["targets"], list):
+        raise ProbeConfigError(f"{config_path}: expected a 'targets:' list at the top level.")
 
     targets: list[ProbeTarget] = []
     for i, entry in enumerate(raw["targets"]):
+        if not isinstance(entry, dict):
+            raise ProbeConfigError(f"{config_path}: target entry #{i} must be a mapping")
         name = entry.get("name", f"target-{i}")
         artifact_type = entry.get("artifact_type", "")
         if artifact_type not in VALID_ARTIFACT_TYPES:
@@ -82,6 +85,19 @@ def load_probe_config(config_path: Path) -> list[ProbeTarget]:
                 f"Valid types: {sorted(VALID_ARTIFACT_TYPES)}"
             )
         source = entry.get("source", "file")
+        if source not in VALID_SOURCES:
+            raise ProbeConfigError(
+                f"Target '{name}': invalid source {source!r}. "
+                f"Valid sources: {sorted(VALID_SOURCES)}"
+            )
+        raw_headers = entry.get("headers")
+        try:
+            headers = validate_http_headers(
+                {} if raw_headers is None else raw_headers,
+                label=f"Target '{name}' headers",
+            )
+        except ValueError as exc:
+            raise ProbeConfigError(str(exc)) from exc
         if source == "http":
             try:
                 validate_endpoint_url(entry.get("url") or "", label=f"Target '{name}' url")
@@ -94,7 +110,7 @@ def load_probe_config(config_path: Path) -> list[ProbeTarget]:
                 source=source,
                 path=entry.get("path"),
                 url=entry.get("url"),
-                headers=entry.get("headers") or {},
+                headers=headers,
                 description=entry.get("description", ""),
             )
         )

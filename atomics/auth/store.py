@@ -54,7 +54,7 @@ class TokenStore:
         return self._path
 
     def load(self) -> CachedTokens:
-        if not self._path.exists():
+        if not self._path.exists() or self._path.is_symlink():
             return CachedTokens()
         try:
             data = json.loads(self._path.read_text())

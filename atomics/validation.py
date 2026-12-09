@@ -42,6 +42,29 @@ def validate_endpoint_url(url: str, *, label: str = "URL") -> str:
     return url
 
 
+def validate_http_headers(headers: object, *, label: str = "headers") -> dict[str, str]:
+    """Validate custom HTTP headers against non-mapping inputs and CRLF/control chars."""
+    if headers is None:
+        return {}
+    if not isinstance(headers, dict):
+        raise ValueError(f"{label}: expected a mapping of header name to string value")
+    out: dict[str, str] = {}
+    for raw_name, raw_val in headers.items():
+        if (
+            not isinstance(raw_name, str)
+            or not raw_name
+            or ":" in raw_name
+            or any(ord(ch) <= 32 or ord(ch) == 127 for ch in raw_name)
+        ):
+            raise ValueError(f"{label}: invalid header name {raw_name!r}")
+        if not isinstance(raw_val, str):
+            raise ValueError(f"{label}[{raw_name!r}]: header value must be a string")
+        if any((ord(ch) < 32 and ch != "\t") or ord(ch) == 127 for ch in raw_val):
+            raise ValueError(f"{label}[{raw_name!r}]: must not contain control characters")
+        out[raw_name] = raw_val
+    return out
+
+
 @dataclass(frozen=True)
 class AllowedEndpoint:
     """Normalized outbound HTTP(S) origin plus optional path boundary."""

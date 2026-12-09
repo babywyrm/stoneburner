@@ -12,6 +12,8 @@ from __future__ import annotations
 import sqlite3
 from pathlib import Path
 
+import pytest
+
 from atomics.storage.schema import SCHEMA_VERSION, init_db
 
 # `runs` as it stands today minus its last column. Used to stand in for a
@@ -643,3 +645,50 @@ def test_v24_to_v25_migrates_populated_db_and_preserves_multi_rubric_rows(tmp_pa
         }
     finally:
         repo.close()
+
+
+def test_init_db_and_backup_reject_symlinks_and_create_0600_from_first_open(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """`init_db` and `_backup_before_wipe` must refuse symlinks and pre-create files as 0o600."""
+    import stat
+
+    from atomics.auth.store import CachedTokens, TokenStore
+    from atomics.storage import schema
+
+    victim = tmp_path / "victim.txt"
+    victim.write_text("do-not-clobber", encoding="utf-8")
+    db_link = tmp_path / "linked.db"
+    db_link.symlink_to(victim)
+    with pytest.raises(OSError, match="symlink"):
+        init_db(db_link)
+    assert victim.read_text(encoding="utf-8") == "do-not-clobber"
+
+    observed_modes: list[int] = []
+    real_connect = sqlite3.connect
+
+    def _spy_connect(database: str, *args: object, **kwargs: object) -> sqlite3.Connection:
+        p = Path(database)
+        if database != ":memory:" and p.exists():
+            observed_modes.append(stat.S_IMODE(p.lstat().st_mode))
+        return real_connect(database, *args, **kwargs)  # type: ignore[arg-type]
+
+    db_path = tmp_path / "fresh.db"
+    monkeypatch.setattr(schema.sqlite3, "connect", _spy_connect)
+    conn = init_db(db_path)
+    try:
+        assert observed_modes and observed_modes[0] == 0o600
+        conn.execute("BEGIN IMMEDIATE")
+        bak = schema._backup_before_wipe(conn, db_path, 24)
+        conn.commit()
+        assert stat.S_IMODE(bak.lstat().st_mode) == 0o600
+        assert all(m == 0o600 for m in observed_modes)
+    finally:
+        conn.close()
+
+    # TokenStore.load refuses symlinked auth.json instead of reading arbitrary target JSON.
+    secret_json = tmp_path / "other.json"
+    secret_json.write_text('{"access_token": "stolen", "expires_at": 9999999999}', encoding="utf-8")
+    auth_link = tmp_path / "auth-link.json"
+    auth_link.symlink_to(secret_json)
+    assert TokenStore(auth_link).load() == CachedTokens()

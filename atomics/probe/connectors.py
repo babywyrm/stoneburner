@@ -29,9 +29,14 @@ async def fetch_artifact(target: ProbeTarget, *, max_bytes: int = 64_000) -> str
 async def _fetch_file(target: ProbeTarget, *, max_bytes: int) -> str:
     from atomics.validation import sanitize_error
 
-    path = Path(target.path or "")
-    if not path.exists():
-        raise ProbeConnectorError(f"Artifact file not found for target '{target.name}': {path}")
+    raw_path = (target.path or "").strip()
+    if not raw_path:
+        raise ProbeConnectorError(f"Missing artifact file path for target '{target.name}'")
+    path = Path(raw_path)
+    if not path.is_file():
+        raise ProbeConnectorError(
+            f"Artifact regular file not found for target '{target.name}': {path}"
+        )
     try:
         with path.open("rb") as fh:
             raw = fh.read(max_bytes)

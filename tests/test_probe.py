@@ -856,3 +856,71 @@ def test_fetch_artifact_http_redacts_webhook_secret_in_error(monkeypatch):
         asyncio.run(fetch_artifact(target))
     assert secret_fragment not in str(exc_info.value)
     assert "[REDACTED]" in str(exc_info.value)
+
+
+@pytest.mark.parametrize(
+    ("bad_headers", "reason"),
+    [
+        (["Authorization: Bearer x"], "non-mapping headers"),
+        ({"": "val"}, "empty header name"),
+        ({"Bad:Name": "val"}, "colon in header name"),
+        ({"X-Test\r\nInjected": "val"}, "crlf in header name"),
+        ({"X-Test": "ok\r\nX-Injected: pwn"}, "crlf in header value"),
+    ],
+    ids=["non-dict", "empty-name", "colon-name", "crlf-name", "crlf-val"],
+)
+def test_load_probe_config_rejects_invalid_http_headers(tmp_path, bad_headers, reason):
+    import yaml
+
+    from atomics.probe.config import ProbeConfigError, load_probe_config
+
+    cfg = tmp_path / "probes.yaml"
+    cfg.write_text(
+        yaml.safe_dump(
+            {
+                "targets": [
+                    {
+                        "name": "api",
+                        "artifact_type": "api-response",
+                        "source": "http",
+                        "url": "http://localhost:8080/health",
+                        "headers": bad_headers,
+                    }
+                ]
+            }
+        ),
+        encoding="utf-8",
+    )
+    with pytest.raises(ProbeConfigError):
+        load_probe_config(cfg)
+
+
+def test_load_probe_config_rejects_unknown_source_and_non_regular_file(tmp_path):
+    import asyncio
+
+    from atomics.probe.config import ProbeConfigError, ProbeTarget, load_probe_config
+    from atomics.probe.connectors import ProbeConnectorError, fetch_artifact
+
+    cfg = tmp_path / "bad-source.yaml"
+    cfg.write_text(
+        "targets:\n  - name: t1\n    artifact_type: access-log\n    source: ftp\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(ProbeConfigError, match="source"):
+        load_probe_config(cfg)
+
+    # Empty path (which Path("") turns into ".") and directory paths must raise ProbeConnectorError
+    with pytest.raises(ProbeConnectorError):
+        asyncio.run(
+            fetch_artifact(
+                ProbeTarget(name="empty", artifact_type="access-log", source="file", path="")
+            )
+        )
+    with pytest.raises(ProbeConnectorError):
+        asyncio.run(
+            fetch_artifact(
+                ProbeTarget(
+                    name="dir", artifact_type="access-log", source="file", path=str(tmp_path)
+                )
+            )
+        )
