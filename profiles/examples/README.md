@@ -39,6 +39,11 @@ See `scenario-gate-and-eval.yaml` for two workloads on one box,
 `ollama-with-system-prompt.yaml` for a soak profile, and
 `http-flask-endpoint.yaml` for an HTTP gate.
 
+For `http` profiles, `http.method` must be one of `GET`, `POST`, `PUT`,
+`PATCH`, or `DELETE`, `http.headers` rejects empty/colon header names and
+control characters, and outbound requests do not follow HTTP redirects
+(`follow_redirects=False`).
+
 ### Template Variables
 
 Body templates support `{{ prompt }}`, `{{ model }}`, and `{{ num_predict }}`

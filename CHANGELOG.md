@@ -29,6 +29,33 @@
   empty or control-character-injected `http.headers` (`CWE-113`), and passed
   `follow_redirects=False` explicitly on profile, QA, load, and scenario HTTP
   clients.
+- Access-log injection neutralization (`atomics/api/request_log.py`):
+  percent-encoded control characters, whitespace, and ANSI escape bytes in
+  `request.method` and percent-decoded `request.url.path` before writing
+  structured access logs (`CWE-117`).
+- Untrusted worker (`--worker-api-key`) spend, rate-limit, and metadata-SSRF
+  hardening (`atomics/api/dependencies.py`, `atomics/distributed/models.py`,
+  `atomics/distributed/coordinator.py`, `atomics/distributed/routes.py`,
+  `atomics/storage/repository/runs.py`): enforced `--max-caller-rpm` on worker
+  endpoints, blocked cloud-metadata/link-local `worker endpoint` registrations
+  (`CWE-918`), validated `TaskResultSubmission.result_json` as a JSON object
+  with bounded finite cost fields, ignored cost on failed assignments, capped
+  worker-reported spend to the job's budget envelope (`CWE-284`/`CWE-400`), and
+  clamped `caller_spend` against `+Inf` `OverflowError` (`CWE-681`).
+- Probe config header/source validation and regular-file enforcement
+  (`atomics/validation.py`, `atomics/probe/config.py`,
+  `atomics/probe/connectors.py`): shared `validate_http_headers` across target
+  profiles and `probes.yaml` (`CWE-113`), validated `source` against
+  `{"file", "http"}`, and required regular files in `_fetch_file` (`CWE-400`).
+- Atomic `0o600` database/backup creation and symlink rejection
+  (`atomics/storage/schema.py`, `atomics/auth/store.py`): pre-created SQLite
+  database and migration `.bak` files with `O_NOFOLLOW` and `0o600` permissions
+  before `sqlite3.connect` (`CWE-377`/`CWE-59`), and ignored symlinked
+  `auth.json` in `TokenStore.load`.
+- Sanitized upstream model-discovery failures (`atomics/api/_discovery.py`,
+  `atomics/providers/ollama.py`, `atomics/providers/vllm.py`): converted
+  upstream HTTP status/transport and malformed-JSON errors in `GET /api/v1/models`
+  into `sanitize_error()`-redacted `502 Bad Gateway` responses (`CWE-209`).
 
 ## 0.33.1 (2026-12-08) — SSRF blocks, thinking parity, CVE fixes
 

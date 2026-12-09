@@ -185,12 +185,20 @@ profiles. A bad URL fails before a request is sent.
 
 On `atomics server` and `atomics worker`, remote submissions also reject
 link-local, unspecified, and cloud-metadata addresses (`169.254.0.0/16`,
-`fe80::/10`, `100.100.100.200`, `fd00:ec2::254`, `metadata.google.internal`) by
-default (`403` on the API, `PermissionError` on the worker), even when
-`--allowed-hosts` is unset. Operators can lock outbound `host`, `judge_host`,
-`profile`, and distributed endpoint overrides to approved origins or URL
-prefixes via `--allowed-host` / `--allowed-hosts` on `atomics server` and
-`--allowed-hosts` or `--lock-host` on `atomics worker`.
+`fe80::/10`, `100.100.100.200`, `fd00:ec2::254`, `metadata.google.internal`,
+including IPv6 zone-scoped forms such as `%eth0` / `%25eth0`) and
+percent-encoded non-IPv6 hostnames by default (`403` on the API,
+`PermissionError` on the worker), even when `--allowed-hosts` is unset. Worker
+registration (`POST /api/v1/workers/register`) applies the same metadata and
+link-local block to `endpoint` (`422`). Operators can lock outbound `host`,
+`judge_host`, `profile`, and distributed endpoint overrides to approved origins
+or URL prefixes via `--allowed-host` / `--allowed-hosts` on `atomics server` and
+`--allowed-hosts` or `--lock-host` on `atomics worker` (`--lock-host` also pins
+`provider` and `judge_provider` to the worker's configured backend). Target
+profile, QA, load (`stress`, `soak`, `scenario`), `probe`, and webhook HTTP
+clients disable redirects (`follow_redirects=False`), allowlist profile
+`http.method` (`GET`, `POST`, `PUT`, `PATCH`, `DELETE`), and reject custom HTTP
+headers containing empty/colon names or control characters (`CWE-113`).
 
 ## API server exposure
 
@@ -211,6 +219,12 @@ the port as equivalent to holding the key.
   control; the server warns at startup when they are shared.
 - A worker may only submit results for an assignment it currently holds and has
   not already finished. Other submissions are rejected with `409`.
+- Worker endpoints also enforce `--max-caller-rpm`. `TaskResultSubmission`
+  requires `result_json` to be a JSON object with finite cost fields in
+  `[0, 1000]`, ignores reported cost on `failed` assignments, and caps
+  cumulative worker-reported spend to the job's declared budget envelope so an
+  untrusted worker key cannot exhaust a submitter's `--max-caller-spend-usd`
+  quota or overflow `caller_spend`.
 - Keys are compared with `hmac.compare_digest`.
 - Every response carries `nosniff`, `X-Frame-Options: DENY`,
   `Referrer-Policy: no-referrer`, and a restrictive CSP. The dashboard's CSP
@@ -281,7 +295,9 @@ credential.
 
 A caller-supplied `X-Request-ID` is accepted only as `[A-Za-z0-9._-]{1,64}`.
 Anything else is replaced with a generated ID, since an identifier containing
-newlines or control characters can forge log entries.
+newlines or control characters can forge log entries. Control characters,
+whitespace, and ANSI escape bytes in `request.method` and percent-decoded
+`request.url.path` are percent-encoded before writing access log lines.
 
 Note that prompts and responses are still persisted to SQLite unencrypted, and
 the eval runner logs prompt prefixes at INFO. Treat the results database and
@@ -353,9 +369,14 @@ to prevent markup injection (e.g., a model outputting `[bold red]FAKE[/]`).
 
 ## Error message persistence
 
-Exception strings stored in the database (`error_message` columns) are
-sanitized to strip common credential patterns (Bearer tokens, API keys,
-AWS access keys) before persistence and export.
+Exception strings stored in the database (`error_message` columns), returned in
+API error payloads (`GET /api/v1/models`, `/api/v1/ready`, job and worker
+failures), or raised by `probe` HTTP connectors are sanitized via
+`sanitize_error()` to redact Bearer/Basic/URL credentials, OpenAI/Anthropic
+(`sk-*`), Groq (`gsk_*`), Gemini (`AIza*`), AWS (`AKIA*`/`ASIA*`), GitHub
+(`ghp_*`, `github_pat_*`, `gho_*`, `ghu_*`, `ghs_*`, `ghr_*`), and Slack
+(`xox*-*`) tokens plus Slack/Discord webhook capability URLs before persistence,
+response serialization, and export.
 
 ## Evaluation evidence and exports
 
@@ -367,8 +388,11 @@ code-review persist the same canonical evidence in
 generated secrets, personal data, source code, or other sensitive content.
 
 Treat evaluation exports and the Stoneburner metrics database as sensitive.
-`init_db()`, schema backups, and `write_summary_json()` (`--json-out`) set
-`0o600` file permissions automatically; keep directory access restricted to
+`init_db()` and schema migration `.bak` snapshots atomically pre-create files
+with `O_NOFOLLOW` and `0o600` permissions before `sqlite3.connect` (refusing
+symlinked database paths), `TokenStore.load()` ignores symlinked `auth.json`,
+and `write_summary_json()` (`--json-out`) writes with `0o600` permissions; keep
+directory access restricted to
 trusted operators, and avoid committing or uploading exports to public systems.
 Use `--no-save` when durable local evidence is unnecessary; this does not redact
 explicit `--json-out` output.
