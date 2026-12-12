@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.33.2 (2026-12-11) — Worker, SSRF, and DB hardening
 
 ### Security
 - IPv6 zone-ID canonicalization and SSRF defense (`atomics/validation.py`):
