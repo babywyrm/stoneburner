@@ -17,9 +17,8 @@ Two phases:
 Usage: uv run python scripts/smoke_fleet.py
 
 Needs no credentials and no model: inference is served by the OpenAI-compatible
-stub in tests/. Nothing touches the real database — on macOS the data directory
-is `data/` relative to the working directory, so each phase runs in its own
-scratch directory.
+stub in tests/. Nothing touches the real database — each phase passes an
+explicit `--db-path` inside its own scratch directory.
 """
 
 from __future__ import annotations
@@ -115,7 +114,19 @@ class Fleet:
         }
         self.procs: list[subprocess.Popen[bytes]] = []
         flags = [f for pair in server_flags.items() for f in pair]
-        self._spawn([ATOMICS, "server", "--api-key", KEY, "--port", str(self.port), *flags])
+        self._spawn(
+            [
+                ATOMICS,
+                "server",
+                "--api-key",
+                KEY,
+                "--port",
+                str(self.port),
+                "--db-path",
+                str(self.db),
+                *flags,
+            ]
+        )
 
     def _spawn(self, argv: list[str]) -> subprocess.Popen[bytes]:
         proc = subprocess.Popen(

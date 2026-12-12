@@ -6,6 +6,7 @@ import json
 import logging
 import os
 import sqlite3
+import stat
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -459,14 +460,30 @@ def _restrict_file_mode(path: Path) -> None:
 
 
 def _ensure_private_db_file(path: Path) -> None:
-    """Reject symlinked DB paths and pre-create regular files with 0o600 mode."""
+    """Reject symlinked DB paths and pre-create new files with 0o600 mode.
+
+    Never ``os.open``/``os.close`` an already-existing DB file: on POSIX, closing
+    any file descriptor for an inode drops all ``fcntl`` advisory locks held by
+    existing SQLite connections to that inode in the same process.
+    """
     raw = str(path)
     if raw == ":memory:" or raw.startswith("file:"):
         return
     if path.is_symlink():
         raise OSError(f"Refusing to open symlinked database path: {path}")
-    flags = os.O_WRONLY | os.O_CREAT | getattr(os, "O_NOFOLLOW", 0)
-    fd = os.open(path, flags, 0o600)
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
+    try:
+        fd = os.open(path, flags, 0o600)
+    except FileExistsError:
+        st = os.lstat(path)
+        if stat.S_ISLNK(st.st_mode):
+            raise OSError(f"Refusing to open symlinked database path: {path}") from None
+        if stat.S_ISREG(st.st_mode):
+            try:
+                path.chmod(0o600)
+            except OSError:
+                pass
+        return
     try:
         if hasattr(os, "fchmod"):
             os.fchmod(fd, 0o600)

@@ -7,6 +7,7 @@ from atomics.distributed.models import (
     DistributedRunRequest,
     JobMode,
     WorkerRegisterRequest,
+    WorkerStatus,
 )
 from atomics.storage.schema import init_db
 
@@ -18,6 +19,19 @@ def test_list_workers_returns_newest_first(tmp_path):
     w2 = coordinator.register_worker(WorkerRegisterRequest())
     workers = coordinator.list_workers()
     assert [w.worker_id for w in workers] == [w2.worker_id, w1.worker_id]
+
+
+def test_list_workers_marks_silent_worker_offline(tmp_path):
+    conn = init_db(tmp_path / "test.db")
+    coordinator = Coordinator(conn, worker_absent_after_seconds=5.0)
+    worker = coordinator.register_worker(WorkerRegisterRequest())
+    conn.execute(
+        "UPDATE workers SET last_seen_at = '2020-01-01T00:00:00+00:00' WHERE worker_id = ?",
+        (worker.worker_id,),
+    )
+    conn.commit()
+    workers = coordinator.list_workers()
+    assert [w.status for w in workers] == [WorkerStatus.OFFLINE]
 
 
 def test_list_jobs_returns_newest_first(tmp_path):

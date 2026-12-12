@@ -48,14 +48,22 @@
   profiles and `probes.yaml` (`CWE-113`), validated `source` against
   `{"file", "http"}`, and required regular files in `_fetch_file` (`CWE-400`).
 - Atomic `0o600` database/backup creation and symlink rejection
-  (`atomics/storage/schema.py`, `atomics/auth/store.py`): pre-created SQLite
-  database and migration `.bak` files with `O_NOFOLLOW` and `0o600` permissions
-  before `sqlite3.connect` (`CWE-377`/`CWE-59`), and ignored symlinked
-  `auth.json` in `TokenStore.load`.
+  (`atomics/storage/schema.py`, `atomics/auth/store.py`): pre-created new SQLite
+  database and migration `.bak` files via `O_CREAT | O_EXCL | O_NOFOLLOW` with
+  `0o600` permissions before `sqlite3.connect` (`CWE-377`/`CWE-59`) without
+  reopening existing DB files (preserving in-process POSIX `fcntl` WAL locks),
+  and ignored symlinked `auth.json` in `TokenStore.load`.
 - Sanitized upstream model-discovery failures (`atomics/api/_discovery.py`,
   `atomics/providers/ollama.py`, `atomics/providers/vllm.py`): converted
   upstream HTTP status/transport and malformed-JSON errors in `GET /api/v1/models`
   into `sanitize_error()`-redacted `502 Bad Gateway` responses (`CWE-209`).
+
+### Fixed
+- Refreshed absent-worker liveness in `Coordinator.list_workers()`
+  (`atomics/distributed/coordinator.py`) so `GET /api/v1/workers` marks silent
+  hosts `offline` even when no assignments are actively claimed, and passed an
+  explicit `--db-path` in `scripts/smoke_fleet.py` for cross-platform scratch
+  DB isolation.
 
 ## 0.33.1 (2026-12-08) — SSRF blocks, thinking parity, CVE fixes
 

@@ -133,6 +133,7 @@ class Coordinator:
 
     def list_workers(self) -> list[Worker]:
         """Return all registered workers, newest first."""
+        self._mark_absent_workers()
         rows = self._conn.execute(
             f"SELECT {self.WORKER_COLUMNS} FROM workers ORDER BY registered_at DESC"  # nosec B608
         ).fetchall()

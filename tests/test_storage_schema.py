@@ -692,3 +692,51 @@ def test_init_db_and_backup_reject_symlinks_and_create_0600_from_first_open(
     auth_link = tmp_path / "auth-link.json"
     auth_link.symlink_to(secret_json)
     assert TokenStore(auth_link).load() == CachedTokens()
+
+
+def test_second_init_db_preserves_posix_wal_locks_across_processes(tmp_path: Path) -> None:
+    """Re-running `init_db` in-process must not drop POSIX `fcntl` WAL locks on open connections."""
+    import json
+    import subprocess
+    import sys
+
+    db_path = tmp_path / "shared.db"
+    conn1 = init_db(db_path)
+    conn2 = init_db(db_path)
+    try:
+        # External reader opens and closes `db_path`, matching CLI/smoke readers
+        # inspecting the DB while `atomics server` holds `Coordinator` + `JobManager`.
+        probe = (
+            "import sqlite3, sys; "
+            "c = sqlite3.connect(sys.argv[1]); "
+            "c.execute('SELECT version FROM schema_version').fetchall(); "
+            "c.close()"
+        )
+        subprocess.run([sys.executable, "-c", probe, str(db_path)], check=True, timeout=10)
+
+        conn1.execute(
+            "INSERT INTO workers (worker_id, labels, capabilities, status, "
+            "last_seen_at, registered_at) VALUES (?, '{}', '[]', 'online', "
+            "'2026-12-11T00:00:00Z', '2026-12-11T00:00:00Z')",
+            ("w-lock-test",),
+        )
+        conn1.commit()
+
+        reader = (
+            "import json, sqlite3, sys; "
+            "c = sqlite3.connect(sys.argv[1]); "
+            "rows = [r[0] for r in c.execute('SELECT worker_id FROM workers')]; "
+            "c.close(); "
+            "print(json.dumps(rows))"
+        )
+        res = subprocess.run(
+            [sys.executable, "-c", reader, str(db_path)],
+            check=True,
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+        assert json.loads(res.stdout) == ["w-lock-test"]
+    finally:
+        conn2.close()
+        conn1.close()
