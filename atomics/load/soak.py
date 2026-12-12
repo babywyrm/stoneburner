@@ -48,7 +48,7 @@ def _linear_slope(xs: list[float], ys: list[float]) -> float:
         return 0.0
     x_mean = sum(xs) / n
     y_mean = sum(ys) / n
-    num = sum((x - x_mean) * (y - y_mean) for x, y in zip(xs, ys))
+    num = sum((x - x_mean) * (y - y_mean) for x, y in zip(xs, ys, strict=True))
     den = sum((x - x_mean) ** 2 for x in xs)
     return num / den if den != 0 else 0.0
 

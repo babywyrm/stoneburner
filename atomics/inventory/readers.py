@@ -160,7 +160,9 @@ def probe_provider(
 
 def unique_labels(urls: Sequence[str]) -> list[str]:
     names = [host_label(u) for u in urls]
-    return [urlsplit(u).netloc if names.count(n) > 1 else n for u, n in zip(urls, names)]
+    return [
+        urlsplit(u).netloc if names.count(n) > 1 else n for u, n in zip(urls, names, strict=True)
+    ]
 
 
 async def _take_host(
@@ -224,7 +226,7 @@ async def take_inventory(
                     judge=probe_judge,
                     on_model=on_model,
                 )
-                for url, label in zip(validated_urls, unique_labels(validated_urls))
+                for url, label in zip(validated_urls, unique_labels(validated_urls), strict=True)
             )
         )
     hosts = [h for h, _ in taken]

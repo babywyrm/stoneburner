@@ -336,7 +336,7 @@ def sweep(
             available = run_async(disc.list_models(), disc)
         except ConnectionError as exc:
             click.echo(str(exc), err=True)
-            raise SystemExit(1)
+            raise SystemExit(1) from exc
         model_list = [str(m["name"]) for m in available]
         if not model_list:
             console.print("[red]No models found on Ollama host.[/red]")

@@ -45,7 +45,7 @@ def _score_fn_from_map(score_map: dict[str, float]):
 
 
 def _ordered_map(case: CalibrationCase, scores: list[float]) -> dict[str, float]:
-    return dict(zip(case.graded_answers, scores))
+    return dict(zip(case.graded_answers, scores, strict=True))
 
 
 @pytest.mark.asyncio

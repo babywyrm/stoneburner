@@ -117,7 +117,7 @@ class CalibrationReport:
 
 
 def _is_monotonic(scores: Sequence[float]) -> bool:
-    return all(b >= a for a, b in zip(scores, scores[1:]))
+    return all(b >= a for a, b in zip(scores, scores[1:], strict=False))
 
 
 async def calibrate_judge(

@@ -597,7 +597,7 @@ def models(
         raise click.BadParameter(str(exc), param_hint="--host") from exc
     except ConnectionError as exc:
         click.echo(str(exc), err=True)
-        raise SystemExit(1)
+        raise SystemExit(1) from exc
     render(inventory, Console())
     if json_out is not None:
         from atomics.paths import write_private_text
@@ -650,13 +650,13 @@ def cohorts(
         battery = get_battery(battery_id)
     except KeyError as exc:
         click.echo(exc.args[0], err=True)
-        raise SystemExit(1)
+        raise SystemExit(1) from exc
     try:
         inventory = json.loads(inventory_file.read_text())
         result = form_cohorts(inventory, battery, patterns, max_members)
     except (CohortError, json.JSONDecodeError) as exc:
         click.echo(f"{inventory_file}: {exc}", err=True)
-        raise SystemExit(1)
+        raise SystemExit(1) from exc
     render_cohorts(result, Console())
     if plan:
         for job in plan_jobs(result):

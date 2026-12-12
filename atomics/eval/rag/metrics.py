@@ -38,7 +38,7 @@ def mean_reciprocal_rank(
     if not relevant_sets or not retrieved_lists or len(relevant_sets) != len(retrieved_lists):
         raise ValueError("relevant_sets and retrieved_lists must have the same length")
     rr_sum = 0.0
-    for relevant, retrieved in zip(relevant_sets, retrieved_lists):
+    for relevant, retrieved in zip(relevant_sets, retrieved_lists, strict=True):
         for rank, item in enumerate(retrieved, start=1):
             if item in relevant:
                 rr_sum += 1.0 / rank

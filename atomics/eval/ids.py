@@ -15,7 +15,9 @@ def select_by_ids(catalog: Sequence[T], ids: Sequence[str] | None) -> list[T]:
     wanted = [item.strip() for item in ids if item.strip()]
     if not wanted:
         raise ValueError("no fixture IDs")
-    by_id = {getattr(fixture, "id"): fixture for fixture in catalog}
+    # getattr, not fixture.id: T is an unbound TypeVar, so a direct attribute
+    # access would not type-check though every catalog item carries an id.
+    by_id = {getattr(fixture, "id"): fixture for fixture in catalog}  # noqa: B009
     missing = [item for item in wanted if item not in by_id]
     if missing:
         raise ValueError(f"unknown fixture IDs: {', '.join(missing)}")

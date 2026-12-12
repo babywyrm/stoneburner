@@ -260,7 +260,7 @@ def main(argv: list[str] | None = None) -> int:
     down: dict[str, str] = {}
     timeout = httpx.Timeout(20.0, connect=8.0)
     with httpx.Client(timeout=timeout, follow_redirects=True) as client:
-        for host, base in zip(unique_labels(urls), urls):
+        for host, base in zip(unique_labels(urls), urls, strict=True):
             try:
                 installed[host] = fetch_tags(client, base)
             except (httpx.HTTPError, OSError) as exc:

@@ -116,14 +116,16 @@ def parse_workload_flag(flag: str) -> WorkloadSpec:
             try:
                 concurrency = int(parts[-1])
             except ValueError:
-                raise ValueError(f"Invalid concurrency '{parts[-1]}' in workload '{flag}'")
+                raise ValueError(
+                    f"Invalid concurrency '{parts[-1]}' in workload '{flag}'"
+                ) from None
             model = ":".join(parts[1:-1])
     else:
         # Exactly 3 parts: type:model:concurrency
         try:
             concurrency = int(parts[-1])
         except ValueError:
-            raise ValueError(f"Invalid concurrency '{parts[-1]}' in workload '{flag}'")
+            raise ValueError(f"Invalid concurrency '{parts[-1]}' in workload '{flag}'") from None
         model = parts[1]
 
     if not model:
