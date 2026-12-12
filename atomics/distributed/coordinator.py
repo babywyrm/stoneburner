@@ -339,7 +339,9 @@ class Coordinator:
             caps = json.loads(raw)
             if isinstance(caps, list) and caps:
                 return caps
-        except Exception:
+        except (json.JSONDecodeError, TypeError):
+            # Corrupt or non-string capabilities column; fall back rather than
+            # mask an unexpected error behind the python default.
             pass
         return ["python"]
 

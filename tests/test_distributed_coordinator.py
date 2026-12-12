@@ -784,3 +784,13 @@ def test_worker_without_runtime_capability_does_not_claim(coordinator):
         DistributedRunRequest(mode=JobMode.SPLIT), [{"task_name": "t", "runtime": "wasm"}]
     )
     assert coordinator.claim_assignment(w.worker_id) is None
+
+
+def test_worker_capabilities_with_corrupt_json_defaults_to_python(coordinator):
+    w = coordinator.register_worker(WorkerRegisterRequest(capabilities=["node"]))
+    coordinator._conn.execute(
+        "UPDATE workers SET capabilities = ? WHERE worker_id = ?",
+        ("{not json", w.worker_id),
+    )
+    coordinator._conn.commit()
+    assert coordinator._worker_capabilities(w.worker_id) == ["python"]
