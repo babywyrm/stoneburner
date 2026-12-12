@@ -294,6 +294,17 @@ handles API keys and can send data to LLM providers. Rules for contributors:
   feature; keep it opt-in and documented.
 - **`archreview`/`probe` send local files/repos to LLM providers** by design;
   keep that behavior explicit and visible in output.
+- **Outbound HTTP endpoints are validated before use.** Webhook, `probe`, and
+  target-profile URLs pass through `validation.validate_endpoint_url`
+  (http/https only, no embedded credentials, no path traversal, no control
+  characters) and `is_metadata_or_link_local_endpoint`, which blocks
+  link-local, unspecified, `0.0.0.0/8`, and cloud-metadata IPs across IPv4,
+  IPv4-mapped/6to4/Teredo/NAT64/zone-id IPv6, and decimal/hex/octal IPv4
+  forms. All such clients set `follow_redirects=False` so a redirect cannot
+  send auth headers to another origin. RFC1918 and loopback stay reachable on
+  purpose — the tool targets local VMs and labs. The block inspects literal IPs
+  only; a DNS name resolving to an internal IP is not caught, a deliberate
+  ceiling (resolving would be TOCTOU-racy and breaks the no-network contract).
 - **`atomics mcp` is a remote automated caller**, same trust position as the
   API, not the CLI. It must not grow a second copy of auth or spend ceilings;
   new MCP tools mean new API endpoints first. Stdio only — an HTTP MCP

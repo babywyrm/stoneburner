@@ -18,6 +18,13 @@
   (`atomics/distributed/coordinator.py`) so a genuinely unexpected error
   propagates instead of being silently masked behind the `["python"]` default.
 
+### Documentation
+- Documented the outbound-endpoint SSRF posture in the security model
+  (`ARCHITECTURE.md`): webhook/`probe`/profile URL validation, literal-IP
+  metadata/link-local blocking, `follow_redirects=False`, intentional
+  RFC1918/loopback reachability, and the deliberate no-DNS-resolution ceiling
+  (now marked in `atomics/validation.py` and pinned by a test).
+
 ## 0.33.2 (2026-12-11) — Worker, SSRF, and DB hardening
 
 ### Security

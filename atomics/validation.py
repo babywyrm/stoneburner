@@ -156,6 +156,11 @@ def is_metadata_or_link_local_endpoint(url: str, *, label: str = "host") -> bool
     try:
         ip = ipaddress.ip_address(host)
     except ValueError:
+        # ponytail: literal-IP and known-name block only. A DNS hostname that
+        # resolves to an internal/metadata IP is not caught here. Resolving it
+        # would be TOCTOU-racy (rebinding) and would break the no-network
+        # contract this module relies on. Pin resolution at connect time via a
+        # custom transport if hostname-based SSRF ever enters the threat model.
         return False
     return _is_blocked_ip(ip)
 

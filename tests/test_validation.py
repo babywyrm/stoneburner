@@ -97,6 +97,14 @@ class TestValidateEndpointUrl:
         assert is_metadata_or_link_local_endpoint("http://[::1]:11434") is False
         assert is_metadata_or_link_local_endpoint("http://[2001:db8::1]:8000") is False
 
+    def test_dns_hostname_is_not_resolved_documented_ceiling(self):
+        # Deliberate ceiling: only literal IPs and known metadata names are
+        # blocked. A DNS name is never resolved here (no-network contract), so
+        # it returns False even if it would resolve to a metadata/internal IP.
+        from atomics.validation import is_metadata_or_link_local_endpoint
+
+        assert is_metadata_or_link_local_endpoint("http://metadata.example.com/") is False
+
     @pytest.mark.parametrize(
         "zoned_ssrf_url",
         [
