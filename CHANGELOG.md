@@ -1,5 +1,23 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+- Enabled the ruff flake8-bugbear (`B`) rule set and fixed its findings across
+  `atomics/`, `scripts/`, and `tests/` (`pyproject.toml`): added `raise ... from`
+  chaining on re-raised errors, explicit `strict=` on `zip` pairings, and
+  immutable-call exemptions for FastAPI `Depends`/`Query`/`Path` defaults.
+- Enabled mypy `warn_unreachable` (`pyproject.toml`) and removed a dead
+  non-`BaseProvider` `generate` fallback in the adversarial escalation runner
+  (`atomics/eval/adversarial/runner.py`); every caller and test already passes a
+  `BaseProvider`, so the branch was unreachable.
+
+### Security
+- Narrowed the distributed coordinator's worker-capability JSON parse from a
+  blind `except Exception` to `except (json.JSONDecodeError, TypeError)`
+  (`atomics/distributed/coordinator.py`) so a genuinely unexpected error
+  propagates instead of being silently masked behind the `["python"]` default.
+
 ## 0.33.2 (2026-12-11) — Worker, SSRF, and DB hardening
 
 ### Security

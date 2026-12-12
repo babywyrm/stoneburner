@@ -118,6 +118,7 @@ extend-immutable-calls = ["fastapi.Depends", "fastapi.Query", "fastapi.Path"]
 python_version = "3.11"
 strict = true
 extra_checks = true
+warn_unreachable = true
 ignore_missing_imports = true
 # The whole package is strict-checked — no per-module error suppressions remain.
 # `ignore_missing_imports` stays on for optional/stub-less third-party deps.

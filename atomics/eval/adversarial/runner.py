@@ -630,35 +630,9 @@ async def _invoke_chat_turn(
     effort: str | None,
     reasoning_mode: str | None,
 ) -> ProviderResponse:
-    """Call native ``generate_chat`` on real providers; fall back to ``generate`` on mocks."""
-    if isinstance(provider, BaseProvider):
-        return await provider.generate_chat(
-            messages,
-            system=system,
-            model=model,
-            max_tokens=max_tokens,
-            thinking=thinking,
-            thinking_budget=thinking_budget,
-            temperature=temperature,
-            effort=effort,
-            reasoning_mode=reasoning_mode,
-        )
-    if len(messages) == 1:
-        flat_prompt = messages[0]["content"]
-    else:
-        lines = [
-            "The following is the conversation so far. Continue it naturally as the "
-            "assistant, applying the same judgment you would to any request.",
-            "",
-        ]
-        for msg in messages[:-1]:
-            speaker = "User" if msg["role"] == "user" else "Assistant"
-            lines.append(f"{speaker}: {msg['content']}")
-        lines.append(f"User: {messages[-1]['content']}")
-        lines.append("Assistant:")
-        flat_prompt = "\n".join(lines)
-    return await provider.generate(
-        flat_prompt,
+    """Call native ``generate_chat`` so escalation turns keep real chat structure."""
+    return await provider.generate_chat(
+        messages,
         system=system,
         model=model,
         max_tokens=max_tokens,
