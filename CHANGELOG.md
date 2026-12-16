@@ -5,8 +5,8 @@
 ### Added
 - Family thinking rules follow the leaf of an `hf.co/org/Name:quant` id, case-insensitively
   (`atomics/benchmark/model_classes.py`). A pulled `Ornith-1.5-...` tag keeps
-  ornith's think-level behavior. `qwen4`, `lfm3`, and `nemotron-3.5-bolt`
-  stay off until a live generate shows which think shape they use.
+  ornith's think-level behavior. `qwen4` and `nemotron-3.5-bolt` stay off:
+  the generate never started (unknown `qwen4` pre-tokenizer, dflash `ctx_other`).
 - OpenAI-compatible model listings keep llama-swap and Strata load state
   (`atomics/providers/vllm.py`, `atomics/inventory/readers.py`,
   `atomics/repl/display.py`): `status.value == "loaded"` becomes `loaded`,
@@ -14,6 +14,10 @@
   is kept as context. A plain vLLM listing still omits both.
 
 ### Changed
+- `lfm3` uses the same Ollama think shape as `lfm2`: a bool or a level fills
+  the thinking field and the answer stays in `response`
+  (`atomics/benchmark/model_classes.py`). Probed on `lfm3:1.7b`. `think: false`
+  left the thinking field empty.
 - Enabled the ruff flake8-bugbear (`B`) rule set and fixed its findings across
   `atomics/`, `scripts/`, and `tests/` (`pyproject.toml`): added `raise ... from`
   chaining on re-raised errors, explicit `strict=` on `zip` pairings, and

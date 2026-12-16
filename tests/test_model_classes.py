@@ -255,9 +255,19 @@ def test_ollama_think_levels_are_not_the_same_as_supports_thinking():
     assert supports_thinking("hf.co/org/Qwen3.8-27B:Q4_K_M") is True
     assert supports_ollama_think_field("hf.co/x/Phi4-mini-reasoning:3.8b") is False
     assert classify_model("hf.co/org/Laguna-XS-2.1:latest") == ModelClass.HEAVY
-    # No live generate yet: these stay off even though the size tag classifies.
+    # lfm3:1.7b probed on Ollama: think false returns the answer alone
+    # (thinking field empty); think true and think "low" both fill the
+    # thinking field and leave the answer in response, with no <think> tag.
+    assert supports_thinking("lfm3:1.7b") is True
+    assert supports_ollama_think_levels("lfm3:1.7b") is True
+    assert supports_thinking("hf.co/org/LFM3-1.7B:Q4_K_M") is True
+    assert supports_ollama_think_levels("hf.co/org/LFM3-1.7B:Q4_K_M") is True
+    # Qwen4-9b-Preview did not load (unknown pre-tokenizer "qwen4").
+    # nemotron-3.5-bolt:e4b did not init (dflash ctx_other). No generate,
+    # so both stay off even though the size tag classifies.
     assert supports_thinking("Qwen4-9b-Preview") is False
-    assert supports_thinking("lfm3:1.7b") is False
+    assert supports_ollama_think_levels("Qwen4-9b-Preview") is False
+    assert supports_thinking("nemotron-3.5-bolt:e4b") is False
     assert supports_ollama_think_levels("nemotron-3.5-bolt:e4b") is False
 
 
