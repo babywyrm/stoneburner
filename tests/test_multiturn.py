@@ -358,6 +358,78 @@ def test_cli_multiturn_prints_the_conversation_interval(monkeypatch):
     assert "80.0% (95% CI 55–100%, n=3)" in result.output
 
 
+def test_cli_multiturn_renders_rows_and_rejects_unknown_fixtures(monkeypatch):
+    from datetime import UTC, datetime
+    from types import SimpleNamespace
+
+    from click.testing import CliRunner
+
+    from atomics.cli import cli
+    from atomics.eval.multiturn.fixtures import ALL_MULTITURN_FIXTURES
+    from atomics.eval.multiturn.judge import ConversationJudgeResult, TurnJudgeResult
+
+    scored = _make_conversation_result("mt-eval-01", turn_scores=[0.8, 0.6], conv_score=0.7)
+    for turn, tokens in zip(scored.turn_results, (20, 80), strict=True):
+        turn.input_tokens = tokens
+    failed = _make_conversation_result("mt-eval-02", turn_scores=[0.4], conv_score=0.2)
+    assert failed.conversation_judge is not None
+    failed.conversation_judge = ConversationJudgeResult(0, 0, 0, 0.2, "bad", parse_failed=True)
+    failed.turn_results[0].judge = TurnJudgeResult(0, 0, 0, 0.4, "bad", parse_failed=True)
+    failed.overall_score = None
+
+    async def fake_run(*_args, **kwargs):
+        kwargs["on_conversation_done"](scored)
+        kwargs["on_conversation_done"](failed)
+        return MultiturnRunSummary(
+            run_id="test",
+            provider="vllm",
+            model="qwen3:4b",
+            judge_provider="ollama",
+            judge_model="mock",
+            started_at=datetime.now(UTC),
+            completed_at=datetime.now(UTC),
+            conversation_results=[scored, failed],
+        )
+
+    def share(budget, *providers):
+        assert budget is not None
+        return providers
+
+    monkeypatch.setattr(
+        "atomics.commands.security.cmd_multiturn._make_provider",
+        lambda *_args, **_kwargs: SimpleNamespace(name="mock", default_model="qwen3:4b"),
+    )
+    monkeypatch.setattr("atomics.eval.multiturn.runner.run_multiturn", fake_run)
+    monkeypatch.setattr("atomics.commands.security.cmd_multiturn.share_budget", share)
+    known = ALL_MULTITURN_FIXTURES[0].id
+    result = CliRunner().invoke(
+        cli,
+        [
+            "--no-progress",
+            "multiturn",
+            "--provider",
+            "vllm",
+            "--no-save",
+            "--budget",
+            "1",
+            "--allow-partial",
+            "--fixtures",
+            known,
+        ],
+        env={"COLUMNS": "240"},
+    )
+    assert result.exit_code == 0, result.output
+    assert "20→80" in result.output
+    assert "70%" in result.output
+    assert "—" in result.output
+
+    bad = CliRunner().invoke(
+        cli, ["--no-progress", "multiturn", "--no-save", "--fixtures", "not-a-fixture"]
+    )
+    assert bad.exit_code == 1
+    assert "Unknown fixture IDs: not-a-fixture" in bad.output
+
+
 def test_summary_empty():
     from datetime import UTC, datetime
 

@@ -889,6 +889,120 @@ def test_cli_compare_warns_on_mixed_throughput_basis(tmp_path):
     assert "Mixed throughput bases" in result.output
 
 
+def _compare_row(**overrides: object) -> dict[str, object]:
+    row: dict[str, object] = {
+        "group_key": "ollama",
+        "models_used": "qwen2.5:1.5b",
+        "task_count": 4,
+        "avg_accuracy_score": 0.9,
+        "p50_latency_ms": 100.0,
+        "p95_latency_ms": 200.0,
+        "avg_tokens_per_second": 40.0,
+        "tps_bases": "generation",
+        "cost_per_1k_tokens": 0.0,
+        "value_score": 10.0,
+        "total_cost": 0.0,
+        "avg_thinking_tokens": 0,
+        "total_cache_read_tokens": 0,
+        "total_cache_write_tokens": 0,
+    }
+    row.update(overrides)
+    return row
+
+
+def test_cli_compare_narrative_and_optional_columns(monkeypatch, tmp_path):
+    from click.testing import CliRunner
+
+    from atomics.cli import cli
+
+    rows = [
+        _compare_row(
+            models_used="qwen2.5:1.5b,qwen3.8:27b",
+            avg_accuracy_score=0.7,
+            tps_bases="wall_clock",
+            avg_thinking_tokens=12,
+        ),
+        _compare_row(
+            group_key="openai",
+            models_used="gpt-4o",
+            avg_accuracy_score=0.95,
+            cost_per_1k_tokens=0.01,
+            total_cost=1.25,
+            tps_bases="generation",
+            total_cache_read_tokens=8,
+            total_cache_write_tokens=2,
+        ),
+    ]
+    monkeypatch.setattr(
+        "atomics.storage.repository.MetricsRepository.compare_providers",
+        lambda self, **_kwargs: rows,
+    )
+    out = tmp_path / "compare.json"
+    result = CliRunner().invoke(
+        cli,
+        ["compare", "--narrative", "--output", str(out)],
+        env={"ATOMICS_DB_PATH": str(tmp_path / "cmp-narr.db"), "COLUMNS": "240"},
+    )
+    assert result.exit_code == 0, result.output
+    assert "Mixed model classes" in result.output
+    assert "Business Case Summary" in result.output
+    assert "25.0 percentage points" in result.output
+    assert " 12 " in result.output
+    assert "8/2" in result.output
+    assert out.read_text().startswith("[")
+
+
+def test_cli_compare_narrative_small_gap_and_no_scores(monkeypatch, tmp_path):
+    from click.testing import CliRunner
+
+    from atomics.cli import cli
+
+    close = [
+        _compare_row(avg_accuracy_score=0.8),
+        _compare_row(
+            group_key="openai",
+            models_used="gpt-4o",
+            avg_accuracy_score=0.85,
+            cost_per_1k_tokens=0.02,
+            total_cost=0.5,
+        ),
+    ]
+    free_wins = [
+        _compare_row(avg_accuracy_score=0.95),
+        _compare_row(
+            group_key="openai",
+            models_used="gpt-4o",
+            avg_accuracy_score=0.7,
+            cost_per_1k_tokens=0.02,
+            total_cost=0.5,
+        ),
+    ]
+    unscored = [_compare_row(avg_accuracy_score=None, avg_tokens_per_second=None, value_score=None)]
+    monkeypatch.setattr(
+        "atomics.storage.repository.MetricsRepository.compare_providers",
+        lambda self, **_kwargs: close,
+    )
+    runner = CliRunner(env={"ATOMICS_DB_PATH": str(tmp_path / "cmp-gap.db")})
+    small = runner.invoke(cli, ["compare", "--narrative"])
+    assert small.exit_code == 0, small.output
+    assert "only" in small.output and "5.0 percentage points" in small.output
+
+    monkeypatch.setattr(
+        "atomics.storage.repository.MetricsRepository.compare_providers",
+        lambda self, **_kwargs: free_wins,
+    )
+    ahead = runner.invoke(cli, ["compare", "--narrative"])
+    assert "matches or exceeds" in ahead.output
+
+    monkeypatch.setattr(
+        "atomics.storage.repository.MetricsRepository.compare_providers",
+        lambda self, **_kwargs: unscored,
+    )
+    blank = runner.invoke(cli, ["compare", "--narrative"])
+    assert "No accuracy scores yet" in blank.output
+    assert "—" in blank.output
+
+
 def test_cli_completion_zsh():
     runner = CliRunner()
     result = runner.invoke(cli, ["completion", "zsh"])

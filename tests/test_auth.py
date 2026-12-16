@@ -485,6 +485,161 @@ def test_cli_whoami_escapes_rich_markup_in_jwt_claims(tmp_path, monkeypatch):
     assert "a@[red]b[/].com" in result.output
 
 
+def test_cli_login_custom_issuer_succeeds(monkeypatch):
+    from unittest.mock import AsyncMock
+
+    from click.testing import CliRunner
+
+    from atomics.cli import cli
+
+    monkeypatch.setattr(
+        "atomics.auth.oauth.OAuthPKCEAuth.login",
+        AsyncMock(return_value=CachedTokens(access_token="x")),
+    )
+    result = CliRunner().invoke(
+        cli,
+        [
+            "login",
+            "--issuer",
+            "https://idp.example.com",
+            "--client-id",
+            "cid",
+            "--scopes",
+            "openid email",
+        ],
+    )
+    assert result.exit_code == 0, result.output
+    assert "Logged in via custom" in result.output
+
+
+def test_cli_whoami_codex_key_and_installed_hint(monkeypatch, tmp_path):
+    from click.testing import CliRunner
+
+    from atomics.cli import cli
+
+    monkeypatch.setenv("OPENAI_API_KEY", "")
+    monkeypatch.setattr("atomics.secrets.get_secret", lambda _key: None)
+    monkeypatch.setattr("atomics.auth.store._default_auth_dir", lambda: tmp_path)
+    monkeypatch.setattr(
+        "atomics.auth.codex.CodexTokenAuth.tokens_available",
+        lambda self: True,
+    )
+    keyed = CliRunner().invoke(cli, ["whoami"])
+    assert keyed.exit_code == 0, keyed.output
+    assert "Codex CLI API key" in keyed.output
+
+    monkeypatch.setattr(
+        "atomics.auth.codex.CodexTokenAuth.tokens_available",
+        lambda self: False,
+    )
+    monkeypatch.setattr(
+        "atomics.auth.codex.CodexTokenAuth.codex_installed",
+        lambda self: True,
+    )
+    hinted = CliRunner().invoke(cli, ["whoami"])
+    assert "can't access" in hinted.output
+    assert "Not authenticated" in hinted.output
+
+
+def test_cli_whoami_ignores_a_bad_id_token(monkeypatch, tmp_path):
+    from click.testing import CliRunner
+
+    from atomics.cli import cli
+
+    monkeypatch.setenv("OPENAI_API_KEY", "")
+    monkeypatch.setattr("atomics.secrets.get_secret", lambda _key: None)
+    monkeypatch.setattr(
+        "atomics.auth.codex._default_codex_auth_path",
+        lambda: tmp_path / "nonexistent.json",
+    )
+    monkeypatch.setattr("atomics.auth.store._default_auth_dir", lambda: tmp_path)
+    store = TokenStore(tmp_path / "auth.json")
+    store.save(
+        CachedTokens(
+            access_token="tok",
+            id_token="not-a-jwt",
+            expires_at=time.time() + 3600,
+            profile_name="lab",
+        )
+    )
+    result = CliRunner().invoke(cli, ["whoami"])
+    assert result.exit_code == 0, result.output
+    assert "OAuth (lab)" in result.output
+    assert "Identity" not in result.output
+
+
+def test_cli_secrets_set_get_list_delete(monkeypatch):
+    from click.testing import CliRunner
+
+    from atomics.cli import cli
+
+    stored: dict[str, str] = {}
+
+    def _set(key: str, value: str) -> None:
+        stored[key] = value
+
+    def _delete(key: str) -> bool:
+        return stored.pop(key, None) is not None
+
+    monkeypatch.setattr("atomics.secrets.keychain_available", lambda: True)
+    monkeypatch.setattr("atomics.secrets.set_secret", _set)
+    monkeypatch.setattr("atomics.secrets.get_secret", stored.get)
+    monkeypatch.setattr("atomics.secrets.list_secrets", lambda: sorted(stored))
+    monkeypatch.setattr("atomics.secrets.delete_secret", _delete)
+
+    runner = CliRunner()
+    monkeypatch.setattr("atomics.secrets.keychain_available", lambda: False)
+    missing_backend = runner.invoke(cli, ["secrets", "set", "OPENAI_API_KEY"])
+    assert missing_backend.exit_code == 1
+    assert "no OS keychain" in missing_backend.output
+
+    monkeypatch.setattr("atomics.secrets.keychain_available", lambda: True)
+    unknown = runner.invoke(cli, ["secrets", "set", "NOT_A_KEY"])
+    assert unknown.exit_code == 1
+    assert "unknown key" in unknown.output
+
+    empty = runner.invoke(cli, ["secrets", "set", "OPENAI_API_KEY"], input="   \n   \n")
+    assert empty.exit_code == 1
+    assert "empty value" in empty.output
+
+    saved = runner.invoke(
+        cli, ["secrets", "set", "OPENAI_API_KEY"], input="sk-test-value-1234\nsk-test-value-1234\n"
+    )
+    assert saved.exit_code == 0, saved.output
+    assert stored["OPENAI_API_KEY"] == "sk-test-value-1234"
+
+    masked = runner.invoke(cli, ["secrets", "get", "openai_api_key"])
+    assert masked.exit_code == 0
+    assert "1234" in masked.output
+    assert "sk-test-value-1234" not in masked.output
+
+    shown = runner.invoke(cli, ["secrets", "get", "OPENAI_API_KEY", "--show"])
+    assert shown.output.strip() == "sk-test-value-1234"
+
+    absent = runner.invoke(cli, ["secrets", "get", "GROQ_API_KEY"])
+    assert absent.exit_code == 1
+    assert "Not found" in absent.output
+
+    listed = runner.invoke(cli, ["secrets", "list"])
+    assert "OPENAI_API_KEY" in listed.output
+
+    monkeypatch.setattr("atomics.secrets.list_secrets", lambda: [])
+    empty_list = runner.invoke(cli, ["secrets", "list"])
+    assert "No secrets stored" in empty_list.output
+
+    monkeypatch.setattr("atomics.secrets.keychain_available", lambda: False)
+    no_chain = runner.invoke(cli, ["secrets", "list"])
+    assert "No OS keychain" in no_chain.output
+
+    monkeypatch.setattr("atomics.secrets.keychain_available", lambda: True)
+    removed = runner.invoke(cli, ["secrets", "delete", "OPENAI_API_KEY"])
+    assert removed.exit_code == 0
+    assert "Deleted" in removed.output
+    missing = runner.invoke(cli, ["secrets", "delete", "OPENAI_API_KEY"])
+    assert missing.exit_code == 1
+    assert "Not found" in missing.output
+
+
 # ── OAuthPKCEAuth — flow coverage ───────────────────────────────────────────
 
 
