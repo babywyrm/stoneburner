@@ -196,33 +196,44 @@ THINKING_BUDGET_DEFAULTS: dict[str, int] = {
 }
 
 
+def _model_key(model_id: str) -> str:
+    """Lowercase leaf of an Ollama tag or an ``hf.co/org/Name:quant`` pull."""
+    return model_id.rsplit("/", 1)[-1].casefold()
+
+
+def _has_prefix(model_id: str, prefixes: tuple[str, ...]) -> bool:
+    key = _model_key(model_id)
+    return any(key.startswith(prefix) for prefix in prefixes)
+
+
 def supports_thinking(model_id: str) -> bool:
     """Check if a model supports thinking/reasoning mode."""
-    if model_id in THINKING_CAPABLE:
+    key = _model_key(model_id)
+    if model_id in THINKING_CAPABLE or key in THINKING_CAPABLE:
         return True
-    for prefix in (
-        "qwen3",
-        "o3",
-        "o4",
-        "deepseek-r1",
-        "phi4-reasoning",
-        "phi4-mini-reasoning",
-        "gpt-5",
-        "gpt-oss",
-        "claude-fable",
-        "claude-mythos",
-        "claude-opus-5",
-        "granite4.2",
-        "gemma4",
-        "lfm2",
-        "laguna",
-        "muse-glimmer",
-        "nemotron-3.5-lightning",
-        "north-mini-code",
-    ):
-        if model_id.startswith(prefix):
-            return True
-    return False
+    return _has_prefix(
+        model_id,
+        (
+            "qwen3",
+            "o3",
+            "o4",
+            "deepseek-r1",
+            "phi4-reasoning",
+            "phi4-mini-reasoning",
+            "gpt-5",
+            "gpt-oss",
+            "claude-fable",
+            "claude-mythos",
+            "claude-opus-5",
+            "granite4.2",
+            "gemma4",
+            "lfm2",
+            "laguna",
+            "muse-glimmer",
+            "nemotron-3.5-lightning",
+            "north-mini-code",
+        ),
+    )
 
 
 # Native Ollama think: low/medium/high/max. Other CoT tags 400 on a string level.
@@ -259,14 +270,12 @@ _OLLAMA_THINK_FIELD_UNSUPPORTED_PREFIXES: tuple[str, ...] = (
 
 def supports_ollama_think_levels(model_id: str) -> bool:
     """True when Ollama accepts think: "low" / "medium" / "high" / "max"."""
-    return any(model_id.startswith(prefix) for prefix in _OLLAMA_THINK_LEVEL_PREFIXES)
+    return _has_prefix(model_id, _OLLAMA_THINK_LEVEL_PREFIXES)
 
 
 def supports_ollama_think_field(model_id: str) -> bool:
     """False when any native think field (bool or level) is a 400."""
-    return not any(
-        model_id.startswith(prefix) for prefix in _OLLAMA_THINK_FIELD_UNSUPPORTED_PREFIXES
-    )
+    return not _has_prefix(model_id, _OLLAMA_THINK_FIELD_UNSUPPORTED_PREFIXES)
 
 
 _PARAMETER_TAG = re.compile(
@@ -299,7 +308,7 @@ def classify_model(model_id: str) -> ModelClass:
     # laguna's published tags are `laguna-xs-2.1:latest` — no `:33b`. XS is
     # 33B total / 3B active (~20GB); S is 118B. Both sit with the heavy local
     # cohort. Class follows total weights, same as `35b-a3b`, not active params.
-    if model_id.startswith("laguna"):
+    if _model_key(model_id).startswith("laguna"):
         return ModelClass.HEAVY
     return ModelClass.UNKNOWN
 

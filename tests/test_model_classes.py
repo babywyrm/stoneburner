@@ -247,6 +247,18 @@ def test_ollama_think_levels_are_not_the_same_as_supports_thinking():
     # Accepting a level is not a reason to turn thinking on by default: an
     # unstrippable CoT would land in the visible answer on every short fixture.
     assert supports_thinking("ornith-1.5:9b") is False
+    # HF pulls keep the repo's capitalization and an hf.co/ prefix. Family
+    # rules apply to that leaf, not only to a bare lowercase Ollama tag.
+    hf_ornith = "hf.co/ornith-ai/Ornith-1.5-9B-GGUF:Q5_K_M"
+    assert supports_ollama_think_levels(hf_ornith) is True
+    assert supports_thinking(hf_ornith) is False
+    assert supports_thinking("hf.co/org/Qwen3.8-27B:Q4_K_M") is True
+    assert supports_ollama_think_field("hf.co/x/Phi4-mini-reasoning:3.8b") is False
+    assert classify_model("hf.co/org/Laguna-XS-2.1:latest") == ModelClass.HEAVY
+    # No live generate yet: these stay off even though the size tag classifies.
+    assert supports_thinking("Qwen4-9b-Preview") is False
+    assert supports_thinking("lfm3:1.7b") is False
+    assert supports_ollama_think_levels("nemotron-3.5-bolt:e4b") is False
 
 
 def test_thinking_support_deepseek_r1_all_sizes():

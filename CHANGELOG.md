@@ -3,6 +3,10 @@
 ## Unreleased
 
 ### Added
+- Family thinking rules follow the leaf of an `hf.co/org/Name:quant` id, case-insensitively
+  (`atomics/benchmark/model_classes.py`). A pulled `Ornith-1.5-...` tag keeps
+  ornith's think-level behavior. `qwen4`, `lfm3`, and `nemotron-3.5-bolt`
+  stay off until a live generate shows which think shape they use.
 - OpenAI-compatible model listings keep llama-swap and Strata load state
   (`atomics/providers/vllm.py`, `atomics/inventory/readers.py`,
   `atomics/repl/display.py`): `status.value == "loaded"` becomes `loaded`,
