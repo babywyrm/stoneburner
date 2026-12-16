@@ -11,8 +11,23 @@ from atomics.repl.display import (
     format_completed,
     format_fixture_row,
     format_in_flight,
+    format_models_list,
     format_submitted,
 )
+
+
+def test_models_list_marks_swap_gateway_load_state() -> None:
+    text = format_models_list(
+        {
+            "provider": "vllm",
+            "models": [
+                {"name": "qwen4-35b", "loaded": True},
+                {"name": "ornith-1.5-9b", "loaded": False},
+                {"name": "plain-vllm"},
+            ],
+        }
+    )
+    assert text == "vllm  3\nqwen4-35b loaded\nornith-1.5-9b standby\nplain-vllm\n"
 
 
 def test_sweep_in_flight_line() -> None:

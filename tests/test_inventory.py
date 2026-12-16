@@ -145,6 +145,28 @@ async def test_read_ollama_unreachable_raises_connection_error():
             await read_ollama(client, "http://gone:11434", label="gone", context_tokens=None)
 
 
+async def test_read_openai_records_swap_gateway_load_state():
+    listing = {
+        "data": [
+            {
+                "id": "qwen4-35b",
+                "status": {"value": "loaded"},
+                "max_model_len": 131072,
+            },
+            {"id": "ornith-1.5-9b", "status": {"value": "stopped"}, "max_model_len": 8192},
+        ]
+    }
+    async with _client({"/v1/models": listing}) as client:
+        host, models = await read_openai(
+            client, "http://gpu:8000/v1", label="gpu", context_tokens=None
+        )
+    assert host.loaded == [("qwen4-35b", 131072)]
+    loaded, standby = models
+    assert loaded.declared_context == 131072
+    assert "standby" not in loaded.marks
+    assert standby.marks == ["standby"]
+
+
 async def test_read_openai_lists_model_ids():
     listing = {"data": [{"id": "Qwen/Qwen3-8B", "max_model_len": 32768}]}
     async with _client({"/v1/models": listing}) as client:

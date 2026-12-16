@@ -104,17 +104,29 @@ async def read_openai(
     base = url.rstrip("/")
     listing = await _fetch(client, f"{base}/models")
     models = []
+    loaded: list[tuple[str, int | None]] = []
     for entry in listing.get("data", []):
+        if not isinstance(entry, dict):
+            continue
         window = entry.get("max_model_len")
+        if not isinstance(window, int):
+            window = entry.get("context_length")
+        context = window if isinstance(window, int) and not isinstance(window, bool) else None
+        status = entry.get("status")
+        value = status.get("value") if isinstance(status, dict) else None
+        name = entry.get("id", "")
+        if value == "loaded":
+            loaded.append((name, context))
         models.append(
             ModelRecord(
                 host=label,
-                name=entry.get("id", ""),
-                declared_context=window if isinstance(window, int) else None,
+                name=name,
+                declared_context=context,
                 requested_context=context_tokens,
+                marks=["standby"] if isinstance(value, str) and value != "loaded" else [],
             )
         )
-    return HostRecord(label=label, provider="vllm"), models
+    return HostRecord(label=label, provider="vllm", loaded=loaded), models
 
 
 async def read_llamacpp(

@@ -71,8 +71,11 @@ Canonical `INFERENCE_BACKEND` values are the `atomics` provider names:
 `ollama` · `vllm` · `openai` · `claude` · `bedrock` · `brain-gateway`
 
 `vllm` means **any local OpenAI-compatible gateway** (vLLM, LiteLLM,
-llama.cpp server). `openai` means the **cloud** OpenAI API. This distinction
-matters: a LAN gateway is `vllm`, not `openai`.
+llama.cpp server, llama-swap, Strata). `openai` means the **cloud** OpenAI
+API. This distinction matters: a LAN gateway is `vllm`, not `openai`.
+llama-swap and Strata report which model is loaded on `GET /v1/models`;
+`atomics models --provider vllm` and `list_models` keep that state
+(`loaded` / `standby`). Requesting a standby model is what swaps it in.
 
 ---
 

@@ -568,6 +568,43 @@ async def test_vllm_list_models():
 
 
 @pytest.mark.asyncio
+async def test_vllm_list_models_reports_swap_gateway_load_state():
+    """llama-swap and Strata put load state on each /v1/models entry."""
+    mock_response = MagicMock()
+    mock_response.status_code = 200
+    mock_response.raise_for_status = MagicMock()
+    mock_response.json.return_value = {
+        "object": "list",
+        "data": [
+            {
+                "id": "qwen4-35b",
+                "owned_by": "strata",
+                "status": {"value": "loaded"},
+                "max_model_len": 131072,
+            },
+            {
+                "id": "ornith-1.5-9b",
+                "status": {"value": "stopped"},
+                "context_length": 8192,
+            },
+            {"id": "plain-vllm", "object": "model"},
+        ],
+    }
+    mock_client = AsyncMock()
+    mock_client.get = AsyncMock(return_value=mock_response)
+    provider = VllmProvider(base_url="http://fake:8000/v1", client=mock_client)
+
+    by_name = {m["name"]: m for m in await provider.list_models()}
+
+    assert by_name["qwen4-35b"]["loaded"] is True
+    assert by_name["qwen4-35b"]["context"] == 131072
+    assert by_name["ornith-1.5-9b"]["loaded"] is False
+    assert by_name["ornith-1.5-9b"]["context"] == 8192
+    assert "loaded" not in by_name["plain-vllm"]
+    assert "context" not in by_name["plain-vllm"]
+
+
+@pytest.mark.asyncio
 async def test_vllm_list_models_uses_correct_endpoint():
     mock_response = MagicMock()
     mock_response.status_code = 200

@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Added
+- OpenAI-compatible model listings keep llama-swap and Strata load state
+  (`atomics/providers/vllm.py`, `atomics/inventory/readers.py`,
+  `atomics/repl/display.py`): `status.value == "loaded"` becomes `loaded`,
+  any other status becomes standby, and `max_model_len` / `context_length`
+  is kept as context. A plain vLLM listing still omits both.
+
 ### Changed
 - Enabled the ruff flake8-bugbear (`B`) rule set and fixed its findings across
   `atomics/`, `scripts/`, and `tests/` (`pyproject.toml`): added `raise ... from`

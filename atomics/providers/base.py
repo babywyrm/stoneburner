@@ -13,6 +13,7 @@ from atomics.providers.outcomes import ProviderOutcome
 from atomics.providers.toolcalls import ToolCall, ToolStep
 
 ToolSchema = Mapping[str, object]
+ModelInfo = dict[str, str | float | bool | int]
 
 
 class ChatMessage(TypedDict):
@@ -212,7 +213,7 @@ class BaseProvider(ABC):
             "Check provider.supports_tools before calling this."
         )
 
-    async def list_models(self) -> list[dict[str, str | float | bool]]:
+    async def list_models(self) -> list[ModelInfo]:
         """List models served by this backend when supported."""
         raise NotImplementedError(f"{type(self).__name__} does not support listing models.")
 

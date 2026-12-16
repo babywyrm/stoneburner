@@ -281,7 +281,12 @@ def format_models_list(body: dict[str, Any]) -> str:
     names: list[str] = []
     for item in models:
         if isinstance(item, dict):
-            names.append(str(item.get("name") or item.get("id") or "?"))
+            name = str(item.get("name") or item.get("id") or "?")
+            if item.get("loaded") is True:
+                name += " loaded"
+            elif item.get("loaded") is False:
+                name += " standby"
+            names.append(name)
         else:
             names.append(str(item))
     header = f"{provider}  {len(names)}"

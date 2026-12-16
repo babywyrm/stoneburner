@@ -29,6 +29,7 @@ from atomics.providers._tool_dialects import parse_openai_tool_calls
 from atomics.providers.base import (
     BaseProvider,
     ChatMessage,
+    ModelInfo,
     ProviderResponse,
     compute_tps,
     extract_openai_usage,
@@ -79,11 +80,33 @@ def _qwen_thinking_extras(
     return native
 
 
+def _swap_loaded(entry: dict[str, Any]) -> bool | None:
+    """llama-swap / Strata ``status.value``; None when the server has no such field."""
+    status = entry.get("status")
+    if not isinstance(status, dict):
+        return None
+    value = status.get("value")
+    if not isinstance(value, str):
+        return None
+    return value == "loaded"
+
+
+def _listed_context(entry: dict[str, Any]) -> int | None:
+    for key in ("max_model_len", "context_length"):
+        raw = entry.get(key)
+        if isinstance(raw, int) and not isinstance(raw, bool) and raw > 0:
+            return raw
+    return None
+
+
 class VllmProvider(OpenAICompatibleTools, BaseProvider):
     """Provider for vLLM / OpenAI-compatible inference endpoints.
 
     Targets any server that implements POST /v1/chat/completions and
-    GET /v1/models (vLLM, LiteLLM, llama.cpp server, etc.).
+    GET /v1/models (vLLM, LiteLLM, llama.cpp server, llama-swap, Strata).
+    llama-swap and Strata add ``status.value`` (``loaded`` or not) and a
+    context length; ``list_models`` keeps both. A plain vLLM listing has
+    neither, and those keys stay absent.
 
     Thinking mode for qwen3-family models is controlled via
     ``chat_template_kwargs.enable_thinking``. ``--effort`` is dual-written:
@@ -264,7 +287,7 @@ class VllmProvider(OpenAICompatibleTools, BaseProvider):
             reasoning_request=native or None,
         )
 
-    async def list_models(self) -> list[dict[str, str | float | bool]]:
+    async def list_models(self) -> list[ModelInfo]:
         """Fetch available models from the OpenAI-compatible /v1/models endpoint."""
         try:
             response = await self._client.get(
@@ -281,21 +304,26 @@ class VllmProvider(OpenAICompatibleTools, BaseProvider):
         data = response.json()
         if not isinstance(data, dict) or not isinstance(data.get("data", []), list):
             raise ValueError("Invalid JSON payload from vLLM /models")
-        results: list[dict[str, str | float | bool]] = []
+        results: list[ModelInfo] = []
         for entry in data.get("data", []):
             if not isinstance(entry, dict):
                 continue
             name: str = entry.get("id", "")
-            results.append(
-                {
-                    "name": name,
-                    "size_gb": 0.0,
-                    "parameter_size": "",
-                    "family": name.split(":")[0] if ":" in name else name.split("/")[-1],
-                    "model_class": classify_model(name).value,
-                    "thinking": supports_thinking(name),
-                }
-            )
+            row: ModelInfo = {
+                "name": name,
+                "size_gb": 0.0,
+                "parameter_size": "",
+                "family": name.split(":")[0] if ":" in name else name.split("/")[-1],
+                "model_class": classify_model(name).value,
+                "thinking": supports_thinking(name),
+            }
+            loaded = _swap_loaded(entry)
+            if loaded is not None:
+                row["loaded"] = loaded
+            context = _listed_context(entry)
+            if context is not None:
+                row["context"] = context
+            results.append(row)
         return results
 
     async def health_check(self) -> bool:

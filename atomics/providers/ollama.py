@@ -18,6 +18,7 @@ from atomics.providers._tool_dialects import (
 from atomics.providers.base import (
     BaseProvider,
     ChatMessage,
+    ModelInfo,
     ProviderResponse,
     ToolSchema,
     compute_tps,
@@ -448,7 +449,7 @@ class OllamaProvider(BaseProvider):
             ),
         )
 
-    async def list_models(self) -> list[dict[str, str | float | bool]]:
+    async def list_models(self) -> list[ModelInfo]:
         """Fetch available models from Ollama and annotate with class/thinking metadata."""
         try:
             response = await self._client.get(
@@ -464,7 +465,7 @@ class OllamaProvider(BaseProvider):
         data = response.json()
         if not isinstance(data, dict) or not isinstance(data.get("models", []), list):
             raise ValueError("Invalid JSON payload from Ollama /api/tags")
-        results: list[dict[str, str | float | bool]] = []
+        results: list[ModelInfo] = []
         for entry in data.get("models", []):
             if not isinstance(entry, dict):
                 continue

@@ -75,8 +75,9 @@ benchmarking.
 ## Backend Semantics
 
 - `ollama`: native Ollama API.
-- `vllm`: any local OpenAI-compatible gateway such as vLLM, LiteLLM, or
-  llama.cpp server.
+- `vllm`: any local OpenAI-compatible gateway such as vLLM, LiteLLM,
+  llama.cpp server, llama-swap, or Strata. Swap gateways report load state
+  on `/v1/models`; `list_models` keeps `loaded` and context length.
 - `openai`: cloud OpenAI API.
 - `brain-gateway`: gateway endpoint used to route through another orchestrator.
 
