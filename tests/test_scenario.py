@@ -691,3 +691,109 @@ class TestScenarioProfileBranch:
             )
 
         assert "bl-test" in baselines_seen
+
+
+def _scenario_result() -> ScenarioResult:
+    spec = WorkloadSpec(name="gate", type="gate", model="qwen3:4b", concurrency=2, sla_ms=1000)
+    workload = WorkloadResult(
+        spec=spec,
+        requests=4,
+        failed=1,
+        latencies=[100.0, 2000.0, 3000.0, 4000.0],
+        per_request_tps=[10.0, 12.0],
+    )
+    return ScenarioResult(
+        duration_seconds=30.0,
+        workloads=[workload],
+        baselines={"gate": 500.0},
+        interference={"gate": 3.0},
+        total_requests=4,
+        total_failed=1,
+    )
+
+
+def test_scenario_cli_renders_sla_breach_interference_and_saves(monkeypatch):
+    from click.testing import CliRunner
+
+    from atomics.cli import cli
+
+    saved: list[ScenarioResult] = []
+
+    async def fake_run(**_kwargs):
+        return _scenario_result()
+
+    class _Repo:
+        def __init__(self, _path: str) -> None:
+            pass
+
+        def save_scenario_result(self, result: ScenarioResult) -> None:
+            saved.append(result)
+
+        def close(self) -> None:
+            pass
+
+    monkeypatch.setattr("atomics.load.scenario.run_scenario", fake_run)
+    monkeypatch.setattr("atomics.storage.repository.MetricsRepository", _Repo)
+
+    result = CliRunner().invoke(
+        cli,
+        ["scenario", "-w", "gate:qwen3:4b:2:5000", "--ollama-host", "http://gpu:11434"],
+    )
+
+    assert result.exit_code == 0, result.output
+    assert "SLA BREACH" in result.output
+    assert "3.00x" in result.output
+    assert "http://gpu:11434" in result.output
+    assert saved and saved[0].total_failed == 1
+
+
+def test_scenario_cli_rejects_missing_and_double_sources():
+    from click.testing import CliRunner
+
+    from atomics.cli import cli
+
+    runner = CliRunner()
+    missing = runner.invoke(cli, ["scenario"])
+    assert missing.exit_code == 1
+    assert "--file or at least one --workload" in missing.output
+
+    both = runner.invoke(
+        cli,
+        ["scenario", "--file", "profiles/examples/scenario-gate-and-eval.yaml", "-w", "gate:m:1"],
+    )
+    assert both.exit_code == 1
+    assert "Cannot use both" in both.output
+
+
+def test_scenario_cli_skip_baseline_does_not_save(monkeypatch, tmp_path: Path):
+    from click.testing import CliRunner
+
+    from atomics.cli import cli
+
+    async def fake_run(**kwargs):
+        assert kwargs["skip_baseline"] is True
+        assert kwargs["host"] == "http://gpu:11434"
+        return _scenario_result()
+
+    monkeypatch.setattr("atomics.load.scenario.run_scenario", fake_run)
+    scenario_file = tmp_path / "scenario.yaml"
+    scenario_file.write_text(
+        "workloads:\n  - name: gate\n    type: gate\n    model: qwen3:4b\n    concurrency: 2\n"
+    )
+
+    result = CliRunner().invoke(
+        cli,
+        [
+            "scenario",
+            "--file",
+            str(scenario_file),
+            "--skip-baseline",
+            "--no-save",
+            "--ollama-host",
+            "http://gpu:11434",
+        ],
+    )
+
+    assert result.exit_code == 0, result.output
+    assert "Baseline: skip" in result.output
+    assert "Results saved" not in result.output

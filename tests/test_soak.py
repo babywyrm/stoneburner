@@ -554,6 +554,76 @@ class TestThinkTimeCLI:
         assert result.exit_code == 0
         assert captured.get("think_time_seconds") == 5.0
 
+    def test_summary_renders_drift_cost_and_missing_baseline(self):
+        from click.testing import CliRunner
+
+        from atomics.cli import cli
+        from atomics.load.soak import SoakResult, SoakSample
+
+        sample = SoakSample(
+            elapsed_seconds=65,
+            requests=3,
+            failed=1,
+            total_output_tokens=1200,
+            aggregate_tps=8.0,
+            p95_latency_ms=2500,
+            vram_used_mb=4000,
+        )
+        finished = SoakResult(
+            model="qwen3:4b",
+            host="http://gpu:11434",
+            provider="vllm",
+            concurrency=2,
+            duration_seconds=90,
+            actual_duration_seconds=90,
+            total_requests=3,
+            total_failed=1,
+            total_tokens=1200,
+            samples=[sample],
+            throughput_drift_pct=-20.0,
+            latency_drift_pct=30.0,
+            vram_drift_mb=250.0,
+            avg_tps=8.0,
+            peak_tps=9.0,
+            min_tps=7.0,
+            avg_p95_ms=2500,
+            error_rate=0.2,
+            verdict="UNSTABLE",
+            total_cost_usd=0.0125,
+        )
+
+        async def fake_run(*_args, **kwargs):
+            kwargs["on_sample"](sample)
+            return finished
+
+        with patch("atomics.load.soak.run_soak", side_effect=fake_run):
+            result = CliRunner().invoke(
+                cli,
+                [
+                    "soak",
+                    "--model",
+                    "qwen3:4b",
+                    "--ollama-host",
+                    "http://gpu:11434",
+                    "--duration",
+                    "90",
+                    "--no-save",
+                    "--compare-baseline",
+                    "missing-soak",
+                ],
+            )
+
+        assert result.exit_code == 0, result.output
+        assert "UNSTABLE" in result.output
+        assert "-20.0%" in result.output
+        assert "+30.0%" in result.output
+        assert "20.00%" in result.output
+        assert "$0.0125" in result.output
+        assert "+250 MB" in result.output
+        assert "01:05" in result.output
+        assert "missing-soak" in result.output
+        assert "not found" in result.output
+
 
 # ── _percentile edge cases (soak's own copy) ─────────────────────────────────
 
