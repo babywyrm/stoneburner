@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.34.0 (2026-12-18) — Tool competence, model ids, and gateway listings
 
 ### Added
 - `atomics tooluse` scores whether a model emits the one correct benign
