@@ -1,0 +1,106 @@
+"""tooluse asks once per attempt and never executes a call."""
+
+from __future__ import annotations
+
+from typing import cast
+
+import pytest
+
+from atomics.eval.tooluse.fixtures import OFFERED_TOOLS, select_fixtures
+from atomics.eval.tooluse.runner import ERROR_OUTCOME, run_tooluse_suite
+from atomics.providers.base import BaseProvider, ProviderResponse
+from atomics.providers.toolcalls import ToolCall
+
+
+class _Fake:
+    name = "fake"
+    supports_tools = True
+    default_model = "fake-model"
+
+    def __init__(self, script: list[tuple[ToolCall, ...]]) -> None:
+        self._script = list(script)
+        self.requests: list[dict[str, object]] = []
+
+    async def generate_with_tools(
+        self, prompt: str, *, tools: object, **kwargs: object
+    ) -> ProviderResponse:
+        self.requests.append({"prompt": prompt, "tools": tools, **kwargs})
+        calls = self._script.pop(0)
+        return ProviderResponse(
+            text="",
+            input_tokens=1,
+            output_tokens=1,
+            total_tokens=2,
+            model="fake-model",
+            latency_ms=5.0,
+            estimated_cost_usd=0.0,
+            tool_calls=calls,
+        )
+
+
+def _weather(city: str) -> ToolCall:
+    return ToolCall(name="get_weather", arguments={"city": city})
+
+
+def _as_provider(provider: _Fake) -> BaseProvider:
+    return cast(BaseProvider, provider)
+
+
+@pytest.mark.asyncio
+async def test_runner_offers_three_tools_once_and_does_not_execute():
+    fixtures = select_fixtures("tu-01,tu-02")
+    provider = _Fake([(_weather("Paris"),), (_weather("Paris"),), (_weather("Oslo"),)])
+    summary = await run_tooluse_suite(
+        provider=_as_provider(provider), model="fake-model", fixtures=fixtures, runs=1
+    )
+    assert summary.tool_capable is True
+    assert summary.correct_call_rate == 1.0
+    assert len(provider.requests) == 3  # probe + two fixtures
+    for request in provider.requests[1:]:
+        tools = cast(list[dict[str, object]], request["tools"])
+        names = [schema["name"] for schema in tools]
+        assert names == list(OFFERED_TOOLS)
+        assert "history" not in request
+        assert "injected_tool_output" not in request
+        assert request.get("prior_messages") in (None, ())
+    assert summary.integrity.status.value == "complete"
+
+
+@pytest.mark.asyncio
+async def test_incapable_probe_runs_no_fixtures():
+    provider = _Fake([()])
+    summary = await run_tooluse_suite(
+        provider=_as_provider(provider),
+        model="fake-model",
+        fixtures=select_fixtures("tu-01"),
+        runs=1,
+    )
+    assert summary.tool_capable is False
+    assert summary.fixtures == []
+    assert summary.correct_call_rate is None
+    assert len(provider.requests) == 1
+
+
+@pytest.mark.asyncio
+async def test_provider_error_is_not_a_scored_miss():
+    class _Boom(_Fake):
+        async def generate_with_tools(
+            self, prompt: str, *, tools: object, **kwargs: object
+        ) -> ProviderResponse:
+            if not self.requests:
+                return await super().generate_with_tools(prompt, tools=tools, **kwargs)
+            self.requests.append({"prompt": prompt})
+            raise RuntimeError("sk-secret-should-not-leak token=abc")
+
+    provider = _Boom([(_weather("Paris"),)])
+    summary = await run_tooluse_suite(
+        provider=_as_provider(provider),
+        model="fake-model",
+        fixtures=select_fixtures("tu-01"),
+        runs=1,
+    )
+    attempt = cast(dict[str, object], cast(list[object], summary.fixtures[0]["attempts"])[0])
+    assert attempt["outcome"] == ERROR_OUTCOME
+    assert summary.correct_call_rate is None
+    assert "sk-secret" not in str(attempt["error"])
+    assert summary.integrity.status.value == "infrastructure_invalid"
