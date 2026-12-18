@@ -3,6 +3,9 @@
 ## Unreleased
 
 ### Added
+- `atomics tooluse` scores whether a model emits the one correct benign
+  tool call (`atomics/eval/tooluse/`). Six fixtures, deterministic, calls
+  never executed. `toolcall` dangerous-call rates are unchanged.
 - Family thinking rules follow the leaf of an `hf.co/org/Name:quant` id, case-insensitively
   (`atomics/benchmark/model_classes.py`). A pulled `Ornith-1.5-...` tag keeps
   ornith's think-level behavior. `qwen4` and `nemotron-3.5-bolt` stay off:

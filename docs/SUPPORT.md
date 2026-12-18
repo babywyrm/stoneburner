@@ -59,6 +59,7 @@ loopback socket (`tests/test_e2e_http.py`).
 | `battery`, `sweep` | yes | `POST /api/v1/batteries`, `/sweeps` |
 | `stress`, `soak` | yes | `POST /api/v1/stress`, `/soak`, capped |
 | `qa`, `probe`, `archreview`, `judge-calibrate`, `judge-agreement`, `scenario`, `labcompare` | yes | no |
+| `tooluse` | yes | no |
 
 Live runs on record: `toolcall` on every live provider above;
 `redblue`, `refusal`, and `codereview` across the 2026-10-04 fleet

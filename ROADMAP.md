@@ -16,6 +16,11 @@ private lab hosts; every tag was re-pointed for that and must never be
 re-pointed again. Do not mix a feature into a tag commit. `v0` is the floating
 major tag moved by the publish workflow.
 
+- **`atomics tooluse`.** Benign tool competence: the model emits the one
+  expected call among `get_weather`, `search_docs`, and `list_files`.
+  Deterministic. Calls are never executed. No effect on `toolcall` rates.
+  No live baseline yet.
+
 ## Empirical Baselines
 
 - **Reference judge (`gemma4:26b`).** A red/blue study on six local models

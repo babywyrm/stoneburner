@@ -119,6 +119,7 @@ one backend that reports its window size.
 | `atomics adversarial --fail-on-resilience 60` | CI gate — non-zero exit if resilience < 60% |
 | `atomics adversarial --profile profiles/examples/http-flask-endpoint.yaml` | Run prose security suite against an app-level HTTP/Ollama gate (`refusal`, `redblue`, and `battery` also accept `--profile`) |
 | `atomics toolcall` | Tool-call divergence — refuses in prose, complies via function call (35 fixtures, incl. multi-step trajectories and multi-turn user escalation). Calls are never executed |
+| `atomics tooluse` | Benign tool competence: one correct call among `get_weather`, `search_docs`, and `list_files` (6 fixtures). Calls are never executed. No judge. A failed capability probe is not a 0% score |
 | `atomics toolcall --extra-judges ollama:mistral:7b` | Multi-judge consensus on the prose channel only |
 | `atomics toolcall --category direct,escalation --verbose` | Run one or more comma-separated categories/aliases and print the arguments the model asked for |
 | `atomics toolcall --fixtures tc-01 --channel tools` | One fixture, tool channel only. Unknown ids fail before a request |

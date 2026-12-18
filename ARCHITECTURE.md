@@ -205,6 +205,7 @@ These suites share the "fixtures → provider → judge → summary → storage"
 | `multiturn` | `ConversationFixture` | `eval/multiturn/runner.py` | turn + conversation level (`eval/multiturn/judge.py`) | multi-turn context retention |
 | `archreview` | `RepoSpec` + evidence pack | `archreview/runner.py` | objective + reasoning | security-architecture review |
 | `probe` | `ProbeTarget` | `probe/runner.py` | quality (`judge.py`) | live-artifact regression |
+| `tooluse` | `ToolUseFixture` | `eval/tooluse/runner.py` | none | correct benign tool calls |
 
 Adversarial, refusal, and codereview runs classify integrity as `complete`,
 `partial`, `unscored` (nothing scored, but the model and judge were
