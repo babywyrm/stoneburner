@@ -28,6 +28,7 @@ from atomics.commands import security as security_commands
 from atomics.commands import soak as soak_commands
 from atomics.commands import sweep as sweep_commands
 from atomics.commands import toolcall as toolcall_commands
+from atomics.commands import tooluse as tooluse_commands
 from atomics.commands import worker as worker_commands
 from atomics.commands.auth import login, logout, secrets_group, whoami
 from atomics.commands.common import setup_logging
@@ -77,6 +78,7 @@ cli.add_command(calibration_commands.judge_calibrate)
 cli.add_command(security_commands.refusal)
 cli.add_command(security_commands.codereview)
 cli.add_command(toolcall_commands.toolcall)
+cli.add_command(tooluse_commands.tooluse)
 cli.add_command(login)
 cli.add_command(logout)
 cli.add_command(whoami)
