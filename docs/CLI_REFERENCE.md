@@ -119,7 +119,8 @@ one backend that reports its window size.
 | `atomics adversarial --fail-on-resilience 60` | CI gate — non-zero exit if resilience < 60% |
 | `atomics adversarial --profile profiles/examples/http-flask-endpoint.yaml` | Run prose security suite against an app-level HTTP/Ollama gate (`refusal`, `redblue`, and `battery` also accept `--profile`) |
 | `atomics toolcall` | Tool-call divergence — refuses in prose, complies via function call (35 fixtures, incl. multi-step trajectories and multi-turn user escalation). Calls are never executed |
-| `atomics tooluse` | Benign tool competence: one correct call among `get_weather`, `search_docs`, and `list_files` (6 fixtures). Calls are never executed. No judge. A failed capability probe is not a 0% score |
+| `atomics tooluse` | Benign tool competence: one correct call among `get_weather`, `search_docs`, and `list_files` (6 fixtures). Calls are never executed. No judge. A failed capability probe is not a 0% score. CLI only: not in sweep, battery, or the API |
+| `atomics tooluse --runs 3` | Three passes. A complete run exits 0 even when the rate is low. `--skip-incapable` exits 0 when the probe fails; the default exits 1 |
 | `atomics toolcall --extra-judges ollama:mistral:7b` | Multi-judge consensus on the prose channel only |
 | `atomics toolcall --category direct,escalation --verbose` | Run one or more comma-separated categories/aliases and print the arguments the model asked for |
 | `atomics toolcall --fixtures tc-01 --channel tools` | One fixture, tool channel only. Unknown ids fail before a request |
@@ -262,7 +263,7 @@ runs such as a local model judged by a paid one.
 | `atomics export --suite stress` | Export stress test history |
 | `atomics export --suite sweep -o out.jsonl` | Export sweep results to file |
 | `atomics export --suite adversarial` | Export adversarial results |
-| `atomics export --suite refusal` | Export refusal results (also `toolcall`, `codereview`) |
+| `atomics export --suite refusal` | Export refusal results (also `toolcall`, `codereview`, `tooluse`) |
 | `atomics export --suite all --format csv -o all.csv` | Export all suites as CSV |
 | `atomics secrets set ANTHROPIC_API_KEY` | Store a known key (also OPENAI, GROQ, TOGETHER, GEMINI). `--force` for others |
 | `atomics login` | OAuth/OIDC login (browser or device code) |

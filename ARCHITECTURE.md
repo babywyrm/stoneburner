@@ -221,7 +221,9 @@ integrity or override adversarial's independent `--fail-on-resilience` gate.
 `toolcall` grew their own result and judge types before `AttemptResult` existed,
 so they describe each fixture in neutral terms
 (`eval/suite_integrity.fixture_outcome`) and share the counting through
-`RunIntegrity.from_fixture_outcomes`. Both constructors funnel into one private
+`RunIntegrity.from_fixture_outcomes`. `tooluse` counts each attempt with
+`RunIntegrity.from_attempt_outcomes`, because one fixture can have several
+scored attempts. Both constructors funnel into one private
 routine, so the typed and neutral paths cannot report the same run differently.
 
 This closed a real reporting gap rather than a duplication one. Those suites

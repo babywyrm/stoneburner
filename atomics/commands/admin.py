@@ -356,7 +356,7 @@ def schedule_status() -> None:
         repo.close()
 
 
-_EVALUATION_SUITES = ("toolcall", "refusal", "codereview")
+_EVALUATION_SUITES = ("toolcall", "refusal", "codereview", "tooluse")
 
 
 @click.command("export")
@@ -377,7 +377,7 @@ _EVALUATION_SUITES = ("toolcall", "refusal", "codereview")
     ),
     default="tasks",
     help="Which suite to export: tasks (all task_results), eval, redblue, stress, "
-    "sweep, soak, adversarial, toolcall, refusal, codereview, or all",
+    "sweep, soak, adversarial, toolcall, refusal, codereview, tooluse, or all",
 )
 @click.option(
     "--since-hours",

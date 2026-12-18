@@ -381,7 +381,11 @@ def test_catalog_names_are_unique_and_shared_prompts_list_both():
     names = [e.name for e in catalog()]
     assert len(names) == len(set(names))
     adversarial = next(e for e in catalog() if e.name == "adversarial")
-    assert [e.name for e in entries_for_system(adversarial.system)] == ["adversarial", "toolcall"]
+    assert [e.name for e in entries_for_system(adversarial.system)] == [
+        "adversarial",
+        "toolcall",
+        "tooluse",
+    ]
 
 
 def test_fingerprint_changes_with_any_wording_change():

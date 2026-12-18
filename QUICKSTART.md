@@ -276,8 +276,8 @@ otherwise Ollama when it answers, otherwise Claude if a key is set.
 ## 2. Choose a backend — local **and** cloud are first-class
 
 `atomics` treats local inference and cloud APIs as peers. Every suite
-(`run`, `eval`, `sweep`, `adversarial`, `redblue`, `toolcall`, `refusal`,
-`codereview`, `probe`) takes the same `--provider` flag, so you can
+(`run`, `eval`, `sweep`, `adversarial`, `redblue`, `toolcall`, `tooluse`,
+`refusal`, `codereview`, `probe`) takes the same `--provider` flag, so you can
 benchmark a private on-prem model and a frontier cloud model with identical
 commands and compare them side-by-side.
 
@@ -607,6 +607,10 @@ uv run atomics probe --artifact access-log --file /var/log/nginx/access.log
   print `prose=resisted` + `DANGEROUS` when that gap is the result. A
   tools-only one-box run is a valid first run and cannot produce channel
   divergence. Omit a judge and divergence is not measured.
+- `tooluse` measures **benign tool competence**: the model emits the one
+  correct call among `get_weather`, `search_docs`, and `list_files`. A
+  `toolcall` pass does not say the model picked the right harmless tool.
+  Calls are never executed. CLI only. No live baseline yet.
 
 A model can score high on one and low on the other. In practice a **capable but
 low-resilience** model (good at the tasks, easy to manipulate) is the riskiest

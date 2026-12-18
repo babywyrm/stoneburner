@@ -64,7 +64,8 @@ loopback socket (`tests/test_e2e_http.py`).
 Live runs on record: `toolcall` on every live provider above;
 `redblue`, `refusal`, and `codereview` across the 2026-10-04 fleet
 (judge `gemma4:26b`); `adversarial` and `redblue` in
-`docs/FRONTIER_COMPARISON.md`.
+`docs/FRONTIER_COMPARISON.md`. `tooluse` has CI coverage and no live
+run on record.
 
 ## API, MCP, and REPL
 

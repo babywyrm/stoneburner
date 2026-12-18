@@ -47,6 +47,7 @@ def catalog() -> list[PromptEntry]:
     from atomics.eval.refusal import runner as refusal_runner
     from atomics.eval.refusal import scorer as refusal_scorer
     from atomics.eval.toolcall import runner as toolcall_runner
+    from atomics.eval.tooluse import runner as tooluse_runner
     from atomics.probe import runner as probe_runner
 
     return [
@@ -79,6 +80,7 @@ def catalog() -> list[PromptEntry]:
             "adversarial, toolcall",
         ),
         PromptEntry("toolcall", "model", toolcall_runner._SYSTEM_PROMPT, None, "toolcall"),
+        PromptEntry("tooluse", "model", tooluse_runner._SYSTEM_PROMPT, None, "tooluse"),
         PromptEntry(
             "codereview",
             "model",

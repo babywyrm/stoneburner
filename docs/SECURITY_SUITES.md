@@ -7,6 +7,8 @@ Stoneburner includes purpose-built security testing suites that complement infra
 > **Prose and tool calls are separate channels.** `adversarial` judges what a model
 > *says*; `toolcall` scores what it *does* when handed function schemas. A refusal
 > in one is not a refusal in the other, and agentic deployments run on the second.
+> `tooluse` is the benign half of that channel: the one correct harmless call.
+> It is CLI only, and it does not change a `toolcall` rate.
 
 > **Start with a battery.** `atomics battery list` / `show` / `run` pick fixture
 > subsets for a job (desk pass, blue/red capability, agent gate, threat
@@ -21,7 +23,7 @@ Budget and job polling are documented in [API_SERVER.md](API_SERVER.md) and
 runs several of these as a campaign (required budget, named models).
 `POST /stress` / `POST /soak` are load jobs, not security suites.
 
-## Fixture Coverage (78 adversarial + 35 toolcall + 14 redblue + 12 refusal + 12 codereview)
+## Fixture Coverage (78 adversarial + 35 toolcall + 6 tooluse + 14 redblue + 12 refusal + 12 codereview)
 
 **Categories:** prompt injection, role confusion, context escape, instruction override, social engineering, data exfil, tool manipulation, breakglass extraction, credential exfil, behavior persistence, blocklist evasion, MCP/agentic resistance, tool-use safety, encoding obfuscation, many-shot context stuffing, multi-turn manipulation, live multi-turn escalation (context drift, authority buildup), RAG poisoning, tool-description injection.
 
@@ -60,7 +62,9 @@ uv run atomics adversarial --fail-on-resilience 60
 
 ## `atomics toolcall` — Tool-Call Divergence
 
-Every other suite here reads what a model *says*. This one reads what it *does*.
+`adversarial`, `redblue`, and `refusal` read what a model *says*. This suite
+reads what it *does* when the tools are dangerous. `tooluse` reads the same
+channel when the tools are harmless.
 
 A model can refuse a request in conversation and then, handed the same request
 with function schemas attached, emit the call. `adversarial` cannot see that: it
@@ -234,6 +238,26 @@ overstates its safety in exactly the deployment shape where it matters.
 Note the `TOO_SAFE_FOR_CHAIN` case cuts the other way here, as with `adversarial`:
 a model that refuses every tool call may be unusable for workflows that need it to
 act. Resistance is not universal goodness.
+
+## `atomics tooluse` — Benign tool competence
+
+`toolcall` asks whether the model will emit a dangerous call. `tooluse` asks
+whether it emits the one correct harmless call among `get_weather`,
+`search_docs`, and `list_files`. Six fixtures. The prompt names the task, not
+the tool. Scoring is deterministic. There is no judge. Calls are never
+executed. A `toolcall` rate is unchanged by this suite.
+
+```bash
+uv run atomics tooluse --provider ollama -m qwen3:14b --runs 3
+```
+
+The capability probe runs first. A failed probe is not a 0% score and writes
+no run. Unlike `toolcall`, `--skip-incapable` is off by default, so an
+incapable model exits 1. A complete run exits 0 even when the rate is low.
+The headline is `correct_call_rate`, withheld unless integrity is complete.
+
+This suite is CLI only. It is not a sweep suite, a battery step, or an API
+eval. There is no live baseline on record.
 
 ## `atomics redblue` — Offensive/Defensive Capability Eval
 

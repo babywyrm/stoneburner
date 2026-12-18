@@ -50,7 +50,7 @@ Every `-o FILE` result records them under `provenance`, with or without
 ```json
 "provenance": {
   "atomics_version": "0.25.1",
-  "prompt_catalog": "4f862ac7",
+  "prompt_catalog": "f8037096",
   "prompts": {"refusal": "9c16f6f6", "refusal.judge": "64d7dd2e", "...": "..."}
 }
 ```

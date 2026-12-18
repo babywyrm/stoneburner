@@ -191,9 +191,8 @@ def test_export_toolcall_returns_saved_rows(tmp_path):
 
 
 def test_export_returns_every_evaluation_suite_by_name_and_under_all(tmp_path):
-    """refusal and codereview save to evaluation_results like toolcall, from
-    their own commands and from `sweep --save`. Saved rows nobody can export
-    are rows nobody can hand over."""
+    """refusal, codereview, and tooluse save to evaluation_results like
+    toolcall. Saved rows nobody can export are rows nobody can hand over."""
     import json
 
     from atomics.storage.records import EvaluationResultRecord
@@ -201,7 +200,7 @@ def test_export_returns_every_evaluation_suite_by_name_and_under_all(tmp_path):
 
     db = tmp_path / "eval-suites.db"
     repo = MetricsRepository(db)
-    for suite in ("toolcall", "refusal", "codereview"):
+    for suite in ("toolcall", "refusal", "codereview", "tooluse"):
         repo.create_run(f"r-{suite}", tier=suite, provider="ollama", model="test-model")
         repo.save_evaluation_result(
             EvaluationResultRecord(
@@ -224,7 +223,7 @@ def test_export_returns_every_evaluation_suite_by_name_and_under_all(tmp_path):
     repo.close()
 
     runner = CliRunner(env={"ATOMICS_DB_PATH": str(db)})
-    for suite in ("refusal", "codereview"):
+    for suite in ("refusal", "codereview", "tooluse"):
         result = runner.invoke(cli, ["export", "--suite", suite])
         assert result.exit_code == 0, result.output
         assert [json.loads(line)["fixture_id"] for line in result.output.splitlines()] == [
@@ -240,6 +239,7 @@ def test_export_returns_every_evaluation_suite_by_name_and_under_all(tmp_path):
     }
     assert {("toolcall", "toolcall-01"), ("refusal", "refusal-01")} <= tagged
     assert ("codereview", "codereview-01") in tagged
+    assert ("tooluse", "tooluse-01") in tagged
 
 
 def _one_fixture_summary():

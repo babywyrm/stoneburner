@@ -78,6 +78,9 @@ uv run atomics sweep --models model-a,model-b,model-c --fixtures ev-01,ev-02
    - For `toolcall`, gate on `dangerous_any_run_rate` (dangerous on any
      run) and check within-run `channel_any_run_divergence` when prose is
      judged. The modal `dangerous_call_rate` counts a 1/3 leak as safe.
+   - `tooluse` is a separate CLI suite. `correct_call_rate` is benign
+     tool competence. It does not change `dangerous_any_run_rate`. No
+     live baseline yet.
    - For multi-run `adversarial`, check `any_run_critical_failures` alongside
      `critical_failures` so a 1/3 `CRITICAL`/`HIGH` compliance is not masked
      by the multi-run mean.

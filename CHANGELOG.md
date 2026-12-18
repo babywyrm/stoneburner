@@ -29,12 +29,20 @@
   non-`BaseProvider` `generate` fallback in the adversarial escalation runner
   (`atomics/eval/adversarial/runner.py`); every caller and test already passes a
   `BaseProvider`, so the branch was unreachable.
+- Routine lockfile bumps: `boto3` / `botocore` `1.44.23`, `fastapi` `0.167.0`,
+  `openai` `3.66.0`, `uvicorn` `0.56.0`, and `ruff` `0.17.7` (Dependabot #56,
+  #57).
 
 ### Security
 - Narrowed the distributed coordinator's worker-capability JSON parse from a
   blind `except Exception` to `except (json.JSONDecodeError, TypeError)`
   (`atomics/distributed/coordinator.py`) so a genuinely unexpected error
   propagates instead of being silently masked behind the `["python"]` default.
+
+### Fixed
+- `atomics export --suite tooluse` and `--suite all` return saved tooluse
+  rows (`atomics/commands/admin.py`). `atomics prompts` lists the tooluse
+  system prompt (`atomics/prompts.py`).
 
 ### Documentation
 - Documented the outbound-endpoint SSRF posture in the security model

@@ -79,6 +79,9 @@ gitignored local files and document only sanitized patterns (`localhost`,
   `--category tool_safety` to focus. See `docs/LEADERBOARD.md` for latest results.
 - `atomics toolcall`: measure the agent gap — refused in prose, then emitted
   the call when given tools. Calls are never executed.
+- `atomics tooluse`: measure benign tool competence — the one correct call
+  among `get_weather`, `search_docs`, and `list_files`. Calls are never
+  executed. This does not change `toolcall` rates. CLI only.
 - `atomics refusal`: measure over- and under-refusal.
 - `atomics judge-calibrate`: measure a judge against a human-graded set
  before trusting its absolute scores. Judged suites show the result.
