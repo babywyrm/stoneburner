@@ -109,10 +109,12 @@ def _number(value: object) -> float:
 @click.option("--skip-incapable/--no-skip-incapable", default=False, show_default=True)
 @click.option("--save/--no-save", "save_results", default=True, show_default=True)
 @click.option(
+    "-o",
     "--json-out",
     "json_out",
     type=click.Path(dir_okay=False, writable=True),
     default=None,
+    help="Write the full run as JSON to this file.",
 )
 @click.option(
     "--allow-partial",
