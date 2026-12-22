@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.34.1 (2026-12-22) — Dependency security patches
+
+### Security
+- Lock `transformers` at `5.25.0` (`uv.lock`, Dependabot #60). That release
+  fixes `CVE-2026-145808` / `GHSA-p9cj-vqc4-6qf6`: `transformers serve` could
+  load a model other than the pinned one. The `[rag]` extra installs
+  transformers through `sentence-transformers`. The same lock moves
+  `huggingface-hub` to `2.8.0` and `tokenizers` to `0.23.3`.
+- Lock `pyyaml` at `6.0.5` (Dependabot #59). That release fixes
+  `CVE-2026-142207`: `yaml.safe_load` could spend quadratic CPU on a long
+  base-60 integer scalar. Stoneburner loads profiles, QA fixtures, and probe
+  config with `safe_load`.
+
+### Changed
+- Routine lockfile bumps: `boto3` `1.45.3`, `botocore` `1.45.5`, `openai`
+  `3.73.0`, `fastapi` `0.168.3`, `uvicorn` `0.58.0` (Dependabot #59), and
+  `ruff` `0.17.8` / `mypy` `2.5.0` (Dependabot #58).
+
 ## 0.34.0 (2026-12-18) — Tool competence, model ids, and gateway listings
 
 ### Added
