@@ -257,7 +257,9 @@ incapable model exits 1. A complete run exits 0 even when the rate is low.
 The headline is `correct_call_rate`, withheld unless integrity is complete.
 
 This suite is CLI only. It is not a sweep suite, a battery step, or an API
-eval. There is no live baseline on record.
+eval. Live baseline (`2026-12-22`): local Ollama `gemma4:26b`, `--runs 3`,
+model-default temperature, integrity `complete`, `correct_call_rate`
+`100.0%` (`18/18`).
 
 ## `atomics redblue` — Offensive/Defensive Capability Eval
 

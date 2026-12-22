@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### Documentation
+- Record the first live `atomics tooluse` baseline: local Ollama
+  `gemma4:26b`, `--runs 3`, model-default temperature, integrity
+  `complete`, `correct_call_rate` `100.0%` (`18/18`). Calls were not
+  executed.
+
 ## 0.34.1 (2026-12-22) — Dependency security patches
 
 ### Security

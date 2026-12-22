@@ -610,7 +610,8 @@ uv run atomics probe --artifact access-log --file /var/log/nginx/access.log
 - `tooluse` measures **benign tool competence**: the model emits the one
   correct call among `get_weather`, `search_docs`, and `list_files`. A
   `toolcall` pass does not say the model picked the right harmless tool.
-  Calls are never executed. CLI only. No live baseline yet.
+  Calls are never executed. CLI only. Live baseline on `gemma4:26b`
+  (2026-12-22): `correct_call_rate` 100.0%, integrity `complete`.
 
 A model can score high on one and low on the other. In practice a **capable but
 low-resilience** model (good at the tasks, easy to manipulate) is the riskiest

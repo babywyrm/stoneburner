@@ -16,9 +16,16 @@ private lab hosts; every tag was re-pointed for that and must never be
 re-pointed again. Do not mix a feature into a tag commit. `v0` is the floating
 major tag moved by the publish workflow.
 
-- **`atomics tooluse` live baseline.** The suite shipped with no live run on record.
-
 ## Empirical Baselines
+
+- **`atomics tooluse` live baseline (`2026-12-22`).** Local Ollama
+  `gemma4:26b`, `--runs 3`, model-default temperature, `--no-save`. Probe
+  passed (`tool_capable=True`). Integrity `complete`. `correct_call_rate`
+  `100.0%` (`18/18` correct; `0` extra_call, wrong_args, wrong_tool,
+  no_call, malformed, or error). Every attempt emitted the expected tool
+  with the expected argument key (`get_weather`/`city`,
+  `search_docs`/`query`, `list_files`/`directory`). Calls were not
+  executed. This is one model on one backend, not a fleet matrix.
 
 - **Reference judge (`gemma4:26b`).** A red/blue study on six local models
   (2026-09-23) put `granite4.2:8b`, `gemma4:26b`, and `qwen3.8:27b` in the same
