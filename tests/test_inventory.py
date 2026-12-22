@@ -150,7 +150,8 @@ async def test_read_openai_records_swap_gateway_load_state():
         "data": [
             {
                 "id": "qwen4-35b",
-                "status": {"value": "loaded"},
+                "owned_by": "strata",
+                "status": {"value": "loaded", "args": ["--api-key", "secret"]},
                 "max_model_len": 131072,
             },
             {"id": "ornith-1.5-9b", "status": {"value": "stopped"}, "max_model_len": 8192},
@@ -165,6 +166,9 @@ async def test_read_openai_records_swap_gateway_load_state():
     assert loaded.declared_context == 131072
     assert "standby" not in loaded.marks
     assert standby.marks == ["standby"]
+    assert "secret" not in str(host)
+    assert "secret" not in str(models)
+    assert "owned_by" not in str(models)
 
 
 async def test_read_openai_lists_model_ids():

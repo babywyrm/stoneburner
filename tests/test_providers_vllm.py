@@ -579,7 +579,7 @@ async def test_vllm_list_models_reports_swap_gateway_load_state():
             {
                 "id": "qwen4-35b",
                 "owned_by": "strata",
-                "status": {"value": "loaded"},
+                "status": {"value": "loaded", "args": ["--api-key", "secret"]},
                 "max_model_len": 131072,
             },
             {
@@ -602,6 +602,11 @@ async def test_vllm_list_models_reports_swap_gateway_load_state():
     assert by_name["ornith-1.5-9b"]["context"] == 8192
     assert "loaded" not in by_name["plain-vllm"]
     assert "context" not in by_name["plain-vllm"]
+    # Listing keeps load state and context. Gateway extras stay off the row.
+    for row in by_name.values():
+        assert "owned_by" not in row
+        assert "status" not in row
+        assert "secret" not in str(row)
 
 
 @pytest.mark.asyncio

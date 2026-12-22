@@ -104,7 +104,7 @@ context 562/8192 tokens (6.9% of the window)
 | `system [...]` | The system prompt. `built-in NAME @version` is a catalog entry, `custom` came from a fixture or profile, `none` means no system prompt was sent |
 | `prompt` | The user prompt exactly as sent, including any filled-in template |
 | `history` / `new message` | On a conversation call, the earlier turns sent as chat messages, then the new user message (multiturn) |
-| `tools` / `tool output` | Tool schemas offered, and a tool result injected into the conversation (toolcall only) |
+| `tools` / `tool output` | Tool schemas offered by `toolcall` and `tooluse`. A tool result injected into the conversation is `toolcall` only |
 | `request` | `max_tokens`, the thinking setting (`provider default` when the suite left it unset), `thinking_budget` when set, and `num_ctx` on Ollama |
 | `usage` | Exact `input` and `output` counts from the provider. `output` includes thinking, shown as `(N of it thinking)` |
 | `outcome` | Shown only when the reply did not finish normally, with what it means for scoring. A cut-off line names the whole limit, e.g. `max_tokens=512 + thinking_budget=2000` |
