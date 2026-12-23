@@ -75,6 +75,75 @@ def test_bad_endpoint_uses_a_neutral_label_by_default() -> None:
     assert "--ollama-host" not in message
 
 
+def test_vllm_factory_sends_the_configured_gateway_key(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A keyed gateway such as Strata rejects the dummy bearer the factory used to send."""
+    monkeypatch.setattr("atomics.inference.load_control_file", lambda path=None: None)
+    settings = SimpleNamespace(
+        vllm_host="http://127.0.0.1:8000/v1",
+        vllm_model="m",
+        vllm_timeout=1,
+        vllm_api_key="gateway-key",
+    )
+    provider = make_provider("vllm", None, None, settings)
+    assert provider._api_key == "gateway-key"
+
+
+def test_vllm_factory_keeps_dummy_key_when_unset(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("atomics.inference.load_control_file", lambda path=None: None)
+    settings = SimpleNamespace(
+        vllm_host="http://127.0.0.1:8000/v1",
+        vllm_model="m",
+        vllm_timeout=1,
+        vllm_api_key="",
+    )
+    provider = make_provider("vllm", None, None, settings)
+    assert provider._api_key == "dummy"
+
+
+def test_vllm_factory_uses_the_control_file_key_when_settings_are_empty(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from atomics.inference import InferenceTarget
+
+    target = InferenceTarget(
+        backend="vllm",
+        url="http://127.0.0.1:8000/v1",
+        model="m",
+        api_key="file-key",
+    )
+    monkeypatch.setattr("atomics.inference.load_control_file", lambda path=None: target)
+    settings = SimpleNamespace(
+        vllm_host="http://127.0.0.1:8000/v1",
+        vllm_model="m",
+        vllm_timeout=1,
+        vllm_api_key="",
+    )
+    provider = make_provider("vllm", None, None, settings)
+    assert provider._api_key == "file-key"
+
+
+def test_vllm_factory_settings_key_wins_over_the_control_file(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from atomics.inference import InferenceTarget
+
+    target = InferenceTarget(
+        backend="vllm",
+        url="http://127.0.0.1:8000/v1",
+        model="m",
+        api_key="file-key",
+    )
+    monkeypatch.setattr("atomics.inference.load_control_file", lambda path=None: target)
+    settings = SimpleNamespace(
+        vllm_host="http://127.0.0.1:8000/v1",
+        vllm_model="m",
+        vllm_timeout=1,
+        vllm_api_key="env-key",
+    )
+    provider = make_provider("vllm", None, None, settings)
+    assert provider._api_key == "env-key"
+
+
 def test_vllm_endpoint_is_labelled_separately_from_the_generic_host() -> None:
     with pytest.raises(ProviderConfigError) as excinfo:
         make_provider(

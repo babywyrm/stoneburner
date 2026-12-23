@@ -221,6 +221,30 @@ def overlay_provider_defaults(
     return name, model, host, vllm_host
 
 
+def overlay_vllm_api_key(
+    *,
+    settings_key: str,
+    target: InferenceTarget | None = None,
+    env: Mapping[str, str] | None = None,
+) -> str:
+    """Return the gateway bearer for a vllm provider.
+
+    Precedence: ``ATOMICS_VLLM_API_KEY`` / settings, then the control file
+    when its backend is ``vllm``. Empty means the caller keeps ``dummy``.
+    ``env`` is accepted so tests can pin the process environment; the
+    settings key already reflects ``ATOMICS_VLLM_API_KEY`` in production.
+    """
+    if settings_key:
+        return settings_key
+    environ = os.environ if env is None else env
+    env_key = environ.get("ATOMICS_VLLM_API_KEY", "")
+    if env_key:
+        return env_key
+    if target is not None and target.backend == "vllm" and target.api_key:
+        return target.api_key
+    return ""
+
+
 # ── resolver (agnostic intent -> resolved) ────────────────────────────────────
 
 

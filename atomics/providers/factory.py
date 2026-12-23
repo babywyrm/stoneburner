@@ -148,17 +148,24 @@ def make_provider(
     When ``host`` / ``model`` / ``vllm_host`` are unset, an ``inference.env``
     control file can fill them — but only if the requested provider matches
     the file's backend, and only if the matching ``ATOMICS_*`` env is unset.
-    The provider name is never taken from the file.
+    A vllm control file also fills the gateway bearer when
+    ``ATOMICS_VLLM_API_KEY`` is unset. The provider name is never taken from
+    the file.
     """
-    from atomics.inference import load_control_file, overlay_provider_defaults
+    from atomics.inference import (
+        load_control_file,
+        overlay_provider_defaults,
+        overlay_vllm_api_key,
+    )
 
     name = name.strip().lower()
+    target = load_control_file()
     name, model, host, vllm_host = overlay_provider_defaults(
         name=name,
         model=model,
         host=host,
         vllm_host=vllm_host,
-        target=load_control_file(),
+        target=target,
     )
 
     if host:
@@ -211,6 +218,8 @@ def make_provider(
         return VllmProvider(
             base_url=_endpoint(vllm_host or settings.vllm_host, label=vllm_host_label),
             default_model=model or settings.vllm_model,
+            api_key=overlay_vllm_api_key(settings_key=settings.vllm_api_key, target=target)
+            or "dummy",
             timeout=inference_timeout or settings.vllm_timeout,
         )
     if name == "brain-gateway":

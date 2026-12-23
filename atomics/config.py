@@ -50,6 +50,9 @@ class AtomicsSettings(BaseSettings):
     )
     vllm_model: str = Field(default="qwen2.5:3b", validation_alias="ATOMICS_VLLM_MODEL")
     vllm_timeout: float = Field(default=300.0, validation_alias="ATOMICS_VLLM_TIMEOUT")
+    # Empty keeps the historical dummy bearer. Keyed gateways such as Strata
+    # reject that dummy, so the factory sends this value when it is set.
+    vllm_api_key: str = Field(default="", validation_alias="ATOMICS_VLLM_API_KEY")
 
     brain_gateway_url: str = Field(
         default="http://localhost:8080", validation_alias="ATOMICS_BRAIN_GATEWAY_URL"

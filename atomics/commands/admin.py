@@ -571,13 +571,21 @@ def models(
     probe_judge: bool,
 ) -> None:
     """Inventory a host: sizes, declared capabilities, and where each value came from."""
+    from atomics.inference import load_control_file, overlay_provider_defaults
     from atomics.inventory.readers import take_inventory
     from atomics.inventory.render import render
 
     settings = load_settings()
+    _, _, overlay_host, overlay_vllm = overlay_provider_defaults(
+        name=provider_name,
+        model=None,
+        host=None,
+        vllm_host=vllm_host,
+        target=load_control_file(),
+    )
     defaults = {
-        "ollama": settings.ollama_host,
-        "vllm": vllm_host or settings.vllm_host,
+        "ollama": overlay_host or settings.ollama_host,
+        "vllm": overlay_vllm or vllm_host or settings.vllm_host,
         "llamacpp": settings.llamacpp_host,
     }
     urls = list(hosts) or [defaults[provider_name]]

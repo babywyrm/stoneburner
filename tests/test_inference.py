@@ -357,6 +357,55 @@ def test_overlay_fills_vllm_host_from_file():
     assert host is None
 
 
+def test_overlay_vllm_api_key_uses_the_control_file_when_settings_are_empty():
+    target = inference.InferenceTarget(
+        backend="vllm",
+        url="http://127.0.0.1:8000/v1",
+        model="m",
+        api_key="file-key",
+    )
+    assert inference.overlay_vllm_api_key(settings_key="", target=target, env={}) == "file-key"
+
+
+def test_overlay_vllm_api_key_settings_win_over_the_control_file():
+    target = inference.InferenceTarget(
+        backend="vllm",
+        url="http://127.0.0.1:8000/v1",
+        model="m",
+        api_key="file-key",
+    )
+    assert (
+        inference.overlay_vllm_api_key(settings_key="env-key", target=target, env={}) == "env-key"
+    )
+
+
+def test_overlay_vllm_api_key_env_fills_when_settings_are_empty():
+    target = inference.InferenceTarget(
+        backend="vllm",
+        url="http://127.0.0.1:8000/v1",
+        model="m",
+        api_key="file-key",
+    )
+    assert (
+        inference.overlay_vllm_api_key(
+            settings_key="",
+            target=target,
+            env={"ATOMICS_VLLM_API_KEY": "env-key"},
+        )
+        == "env-key"
+    )
+
+
+def test_overlay_vllm_api_key_ignores_a_file_for_another_backend():
+    target = inference.InferenceTarget(
+        backend="ollama",
+        url="http://127.0.0.1:11434",
+        model="gemma3:4b",
+        api_key="file-key",
+    )
+    assert inference.overlay_vllm_api_key(settings_key="", target=target, env={}) == ""
+
+
 def test_inference_target_repr_redacts_api_key_and_render_env_rejects_injection():
     target = inference.InferenceTarget(
         backend="openai",

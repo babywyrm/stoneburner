@@ -11,6 +11,7 @@ from urllib.parse import urlsplit
 
 import httpx
 
+from atomics.config import load_settings
 from atomics.inventory import HostRecord, Inventory, ModelRecord, mark_digest_mismatches
 from atomics.inventory.probe import probe_judge, probe_model
 from atomics.providers.base import BaseProvider
@@ -159,12 +160,22 @@ _READERS: dict[str, Reader] = {
 }
 
 
+def _vllm_api_key() -> str:
+    """Gateway bearer for listing and probes. Empty keeps the historical dummy."""
+    from atomics.inference import load_control_file, overlay_vllm_api_key
+
+    return overlay_vllm_api_key(
+        settings_key=load_settings().vllm_api_key,
+        target=load_control_file(),
+    )
+
+
 def probe_provider(
     provider: str, url: str, client: httpx.AsyncClient, context_tokens: int | None
 ) -> BaseProvider:
     """Build the generating provider. Each request sets its own long timeout."""
     if provider == "vllm":
-        return VllmProvider(base_url=url, client=client)
+        return VllmProvider(base_url=url, client=client, api_key=_vllm_api_key() or "dummy")
     if provider == "llamacpp":
         return LlamaCppProvider(base_url=url, client=client)
     return OllamaProvider(host=url, client=client, context_tokens=context_tokens)
@@ -225,6 +236,10 @@ async def take_inventory(
     a host serves one generate at once, so parallel probes would only queue."""
     validated_urls = [validate_endpoint_url(u, label="inventory host") for u in urls]
     async with new_client() as client:
+        if provider == "vllm":
+            key = _vllm_api_key()
+            if key:
+                client.headers["Authorization"] = f"Bearer {key}"
         taken = await asyncio.gather(
             *(
                 _take_host(

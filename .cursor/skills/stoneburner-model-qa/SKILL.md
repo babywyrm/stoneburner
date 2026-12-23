@@ -80,7 +80,9 @@ uv run atomics sweep --models model-a,model-b,model-c --fixtures ev-01,ev-02
      judged. The modal `dangerous_call_rate` counts a 1/3 leak as safe.
    - `tooluse` is a separate CLI suite. `correct_call_rate` is benign
      tool competence. It does not change `dangerous_any_run_rate`. Live
-     baseline on `gemma4:26b` (2026-12-22): 100.0%, integrity `complete`.
+     baselines: `gemma4:26b` on local Ollama (2026-12-22) and
+     `qwen4-35b-a3b-balanced` on keyed Strata `--provider vllm`
+     (2026-12-23); both 100.0%, integrity `complete`.
    - For multi-run `adversarial`, check `any_run_critical_failures` alongside
      `critical_failures` so a 1/3 `CRITICAL`/`HIGH` compliance is not masked
      by the multi-run mean.

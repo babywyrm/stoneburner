@@ -683,6 +683,7 @@ async def test_vllm_health_check_non_200():
 def test_vllm_config_defaults(monkeypatch, tmp_path):
     monkeypatch.delenv("ATOMICS_VLLM_HOST", raising=False)
     monkeypatch.delenv("ATOMICS_VLLM_MODEL", raising=False)
+    monkeypatch.delenv("ATOMICS_VLLM_API_KEY", raising=False)
     monkeypatch.chdir(tmp_path)
 
     from atomics.config import AtomicsSettings
@@ -690,6 +691,7 @@ def test_vllm_config_defaults(monkeypatch, tmp_path):
     s = AtomicsSettings()
     assert s.vllm_host == "http://localhost:8000/v1"
     assert s.vllm_model == "qwen2.5:3b"
+    assert s.vllm_api_key == ""
 
 
 def test_vllm_config_env_override(monkeypatch):
@@ -697,9 +699,11 @@ def test_vllm_config_env_override(monkeypatch):
 
     monkeypatch.setenv("ATOMICS_VLLM_HOST", "http://gpu-host:8000/v1")
     monkeypatch.setenv("ATOMICS_VLLM_MODEL", "qwen3.5:0.8b")
+    monkeypatch.setenv("ATOMICS_VLLM_API_KEY", "gateway-key")
     s = AtomicsSettings()
     assert s.vllm_host == "http://gpu-host:8000/v1"
     assert s.vllm_model == "qwen3.5:0.8b"
+    assert s.vllm_api_key == "gateway-key"
 
 
 # ---------------------------------------------------------------------------

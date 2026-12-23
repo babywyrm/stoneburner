@@ -64,9 +64,10 @@ loopback socket (`tests/test_e2e_http.py`).
 Live runs on record: `toolcall` on every live provider above;
 `redblue`, `refusal`, and `codereview` across the 2026-10-04 fleet
 (judge `gemma4:26b`); `adversarial` and `redblue` in
-`docs/FRONTIER_COMPARISON.md`. `tooluse` has CI coverage and a live
-run on record (`gemma4:26b`, local Ollama, `--runs 3`, 2026-12-22,
-`correct_call_rate` 100.0%, integrity `complete`).
+`docs/FRONTIER_COMPARISON.md`. `tooluse` has CI coverage and live
+runs on record (`gemma4:26b`, local Ollama, `--runs 3`, 2026-12-22;
+`qwen4-35b-a3b-balanced`, keyed Strata `--provider vllm`, `--runs 3`,
+2026-12-23; both `correct_call_rate` 100.0%, integrity `complete`).
 
 ## API, MCP, and REPL
 

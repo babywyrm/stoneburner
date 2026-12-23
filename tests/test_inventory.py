@@ -230,6 +230,57 @@ def test_models_vllm_host_option(monkeypatch):
     assert "fake vllm" in result.output
 
 
+def test_models_vllm_fills_host_from_control_file(monkeypatch, tmp_path):
+    env_path = tmp_path / "inference.env"
+    env_path.write_text(
+        "INFERENCE_BACKEND=vllm\nINFERENCE_URL=http://gpu:8000/v1\nINFERENCE_MODEL=m\n"
+    )
+    monkeypatch.setenv("INFERENCE_ENV", str(env_path))
+    monkeypatch.delenv("BRAIN_ENV", raising=False)
+    monkeypatch.delenv("ATOMICS_VLLM_HOST", raising=False)
+    seen: dict[str, str] = {}
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        seen["url"] = str(request.url)
+        return httpx.Response(200, json={"data": [{"id": "m"}]})
+
+    monkeypatch.setattr(
+        readers, "new_client", lambda: httpx.AsyncClient(transport=httpx.MockTransport(handle))
+    )
+    result = CliRunner().invoke(cli, ["models", "-p", "vllm"], env={"COLUMNS": "200"})
+    assert result.exit_code == 0, result.output
+    assert seen["url"].startswith("http://gpu:8000/v1/")
+
+
+def test_models_ollama_fills_host_from_control_file(monkeypatch, tmp_path):
+    env_path = tmp_path / "inference.env"
+    env_path.write_text(
+        "INFERENCE_BACKEND=ollama\nINFERENCE_URL=http://gpu:11434\nINFERENCE_MODEL=m\n"
+    )
+    monkeypatch.setenv("INFERENCE_ENV", str(env_path))
+    monkeypatch.delenv("BRAIN_ENV", raising=False)
+    monkeypatch.delenv("ATOMICS_OLLAMA_HOST", raising=False)
+    seen: dict[str, str] = {}
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        seen["url"] = str(request.url)
+        path = request.url.path
+        if path == "/api/tags":
+            return httpx.Response(200, json={"models": []})
+        if path == "/api/version":
+            return httpx.Response(200, json={"version": "0"})
+        if path == "/api/ps":
+            return httpx.Response(200, json={"models": []})
+        return httpx.Response(404)
+
+    monkeypatch.setattr(
+        readers, "new_client", lambda: httpx.AsyncClient(transport=httpx.MockTransport(handle))
+    )
+    result = CliRunner().invoke(cli, ["models", "-p", "ollama"], env={"COLUMNS": "200"})
+    assert result.exit_code == 0, result.output
+    assert seen["url"].startswith("http://gpu:11434/")
+
+
 def test_models_unreachable_host_exits_1(monkeypatch):
     monkeypatch.setattr(
         readers, "new_client", lambda: httpx.AsyncClient(transport=httpx.MockTransport(_down))
@@ -763,3 +814,59 @@ async def test_take_inventory_validates_host_urls_and_render_escapes_markup(monk
     assert "1.0[red]Z[/red]" in text
     assert "3B[red]X[/red]" in text
     assert "Q4[bold]Y[/bold]" in text
+
+
+async def test_take_inventory_sends_the_vllm_gateway_key(monkeypatch):
+    """A keyed gateway such as Strata rejects an unauthenticated /v1/models listing."""
+    seen: dict[str, str | None] = {}
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        seen["auth"] = request.headers.get("authorization")
+        if seen["auth"] != "Bearer gateway-key":
+            return httpx.Response(401)
+        return httpx.Response(200, json={"data": [{"id": "m"}]})
+
+    monkeypatch.setenv("ATOMICS_VLLM_API_KEY", "gateway-key")
+    monkeypatch.setattr(
+        readers, "new_client", lambda: httpx.AsyncClient(transport=httpx.MockTransport(handle))
+    )
+    inventory = await take_inventory("vllm", ["http://gpu:8000/v1"])
+    assert [model.name for model in inventory.models] == ["m"]
+    assert seen["auth"] == "Bearer gateway-key"
+
+
+async def test_probe_provider_sends_the_vllm_gateway_key(monkeypatch):
+    monkeypatch.setenv("ATOMICS_VLLM_API_KEY", "gateway-key")
+    async with httpx.AsyncClient() as client:
+        target = readers.probe_provider("vllm", "http://box:1", client, None)
+    assert isinstance(target, VllmProvider)
+    assert target._api_key == "gateway-key"
+
+
+async def test_take_inventory_uses_the_control_file_vllm_key(monkeypatch):
+    from atomics.inference import InferenceTarget
+
+    seen: dict[str, str | None] = {}
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        seen["auth"] = request.headers.get("authorization")
+        if seen["auth"] != "Bearer file-key":
+            return httpx.Response(401)
+        return httpx.Response(200, json={"data": [{"id": "m"}]})
+
+    monkeypatch.delenv("ATOMICS_VLLM_API_KEY", raising=False)
+    monkeypatch.setattr(
+        "atomics.inference.load_control_file",
+        lambda path=None: InferenceTarget(
+            backend="vllm",
+            url="http://gpu:8000/v1",
+            model="m",
+            api_key="file-key",
+        ),
+    )
+    monkeypatch.setattr(
+        readers, "new_client", lambda: httpx.AsyncClient(transport=httpx.MockTransport(handle))
+    )
+    inventory = await take_inventory("vllm", ["http://gpu:8000/v1"])
+    assert [model.name for model in inventory.models] == ["m"]
+    assert seen["auth"] == "Bearer file-key"

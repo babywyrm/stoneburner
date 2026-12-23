@@ -228,6 +228,91 @@ def test_doctor_next_follows_vllm_inference_env(capsys, tmp_path, monkeypatch):
     assert "--provider ollama --no-thinking" not in next_block
 
 
+def test_doctor_probes_vllm_inference_env_without_leaking_key(capsys, tmp_path, monkeypatch):
+    env_path = tmp_path / "inference.env"
+    env_path.write_text(
+        "INFERENCE_BACKEND=vllm\n"
+        "INFERENCE_URL=http://127.0.0.1:8000/v1\n"
+        "INFERENCE_MODEL=qwen3.8:27b\n"
+        "INFERENCE_API_KEY=sk-secret-must-not-leak\n"
+    )
+    monkeypatch.setenv("INFERENCE_ENV", str(env_path))
+    monkeypatch.delenv("BRAIN_ENV", raising=False)
+    monkeypatch.delenv("ATOMICS_VLLM_API_KEY", raising=False)
+    settings = AtomicsSettings(db_path=tmp_path / "doc.db")
+    seen: list[tuple[str, dict[str, str]]] = []
+
+    def fake_get(url, timeout=5, headers=None):
+        seen.append((str(url), dict(headers or {})))
+        mock_response = type("R", (), {})()
+        mock_response.status_code = 200
+        mock_response.json = lambda: {"data": [{"id": "qwen3.8:27b"}], "models": []}
+        mock_response.raise_for_status = lambda: None
+        return mock_response
+
+    with patch("httpx.get", side_effect=fake_get):
+        assert run_doctor(settings=settings) == 0
+    out = capsys.readouterr().out
+    assert "sk-secret-must-not-leak" not in out
+    assert "vllm" in out.lower()
+    model_calls = [headers for url, headers in seen if url.endswith("/models")]
+    assert model_calls
+    assert model_calls[0].get("Authorization") == "Bearer sk-secret-must-not-leak"
+
+
+def test_doctor_vllm_listing_401_does_not_leak_key(capsys, tmp_path, monkeypatch):
+    env_path = tmp_path / "inference.env"
+    env_path.write_text(
+        "INFERENCE_BACKEND=vllm\n"
+        "INFERENCE_URL=http://127.0.0.1:8000/v1\n"
+        "INFERENCE_MODEL=m\n"
+        "INFERENCE_API_KEY=sk-secret-must-not-leak\n"
+    )
+    monkeypatch.setenv("INFERENCE_ENV", str(env_path))
+    monkeypatch.delenv("BRAIN_ENV", raising=False)
+    settings = AtomicsSettings(db_path=tmp_path / "doc.db")
+
+    def fake_get(url, timeout=5, headers=None):
+        mock_response = type("R", (), {})()
+        mock_response.status_code = 401 if str(url).endswith("/models") else 200
+        mock_response.json = lambda: {"models": []}
+        mock_response.raise_for_status = lambda: None
+        return mock_response
+
+    with patch("httpx.get", side_effect=fake_get):
+        assert run_doctor(settings=settings) == 0
+    out = capsys.readouterr().out
+    assert "401" in out
+    assert "sk-secret-must-not-leak" not in out
+
+
+def test_doctor_vllm_unreachable_and_unusable_url(capsys, tmp_path, monkeypatch):
+    env_path = tmp_path / "inference.env"
+    env_path.write_text(
+        "INFERENCE_BACKEND=vllm\nINFERENCE_URL=file:///etc/passwd\nINFERENCE_MODEL=m\n"
+    )
+    monkeypatch.setenv("INFERENCE_ENV", str(env_path))
+    monkeypatch.delenv("BRAIN_ENV", raising=False)
+    settings = AtomicsSettings(db_path=tmp_path / "doc.db")
+    assert run_doctor(settings=settings) == 0
+    assert "unusable" in capsys.readouterr().out
+
+    env_path.write_text(
+        "INFERENCE_BACKEND=vllm\nINFERENCE_URL=http://127.0.0.1:8000/v1\nINFERENCE_MODEL=m\n"
+    )
+
+    def boom(url, timeout=5, headers=None):
+        if str(url).endswith("/models"):
+            raise ConnectionError("refused")
+        mock_response = type("R", (), {})()
+        mock_response.json = lambda: {"models": []}
+        return mock_response
+
+    with patch("httpx.get", side_effect=boom):
+        assert run_doctor(settings=settings) == 0
+    assert "not reachable" in capsys.readouterr().out
+
+
 def test_doctor_reports_missing_inference_env(capsys, tmp_path, monkeypatch):
     monkeypatch.setenv("INFERENCE_ENV", str(tmp_path / "missing.env"))
     monkeypatch.delenv("BRAIN_ENV", raising=False)

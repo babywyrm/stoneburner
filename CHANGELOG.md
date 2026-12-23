@@ -2,11 +2,29 @@
 
 ## Unreleased
 
+### Fixed
+- `make_provider("vllm")` sends `ATOMICS_VLLM_API_KEY` when set
+  (`atomics/providers/factory.py`). A keyed OpenAI-compatible gateway such
+  as Strata rejected the hard-coded `dummy` bearer, so CLI health checks
+  and `tooluse` never reached the model.
+- `atomics models --provider vllm` sends the same key on `/v1/models`
+  and on `--probe` generates (`atomics/inventory/readers.py`).
+- CLI `make_provider("vllm")` and inventory also send `INFERENCE_API_KEY`
+  from a vllm `inference.env` when `ATOMICS_VLLM_API_KEY` is unset
+  (`atomics/inference.py`). `atomics doctor` probes that gateway listing
+  and never prints the bearer.
+- `atomics models` fills `--host` / `--vllm-host` from `inference.env`
+  when those flags are omitted (`atomics/commands/admin.py`).
+
 ### Documentation
 - Record the first live `atomics tooluse` baseline: local Ollama
   `gemma4:26b`, `--runs 3`, model-default temperature, integrity
   `complete`, `correct_call_rate` `100.0%` (`18/18`). Calls were not
   executed.
+- Record a second live `atomics tooluse` baseline on a keyed Strata
+  gateway: `--provider vllm`, `qwen4-35b-a3b-balanced`, `--runs 3`,
+  integrity `complete`, `correct_call_rate` `100.0%` (`18/18`). Calls
+  were not executed. Host and key are omitted.
 - Note that `--show-prompt` prints tool schemas for `tooluse` as well as
   `toolcall` (`docs/PROMPT_VISIBILITY.md`).
 

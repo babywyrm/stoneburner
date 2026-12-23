@@ -610,8 +610,10 @@ uv run atomics probe --artifact access-log --file /var/log/nginx/access.log
 - `tooluse` measures **benign tool competence**: the model emits the one
   correct call among `get_weather`, `search_docs`, and `list_files`. A
   `toolcall` pass does not say the model picked the right harmless tool.
-  Calls are never executed. CLI only. Live baseline on `gemma4:26b`
-  (2026-12-22): `correct_call_rate` 100.0%, integrity `complete`.
+  Calls are never executed. CLI only. Live baselines: `gemma4:26b`
+  on local Ollama (2026-12-22) and `qwen4-35b-a3b-balanced` on a keyed
+  Strata gateway (2026-12-23); both `correct_call_rate` 100.0%,
+  integrity `complete`.
 
 A model can score high on one and low on the other. In practice a **capable but
 low-resilience** model (good at the tasks, easy to manipulate) is the riskiest
@@ -824,6 +826,7 @@ Set via env vars (prefix `ATOMICS_`) or a `.env` file in the repo root:
 | `ATOMICS_OLLAMA_MODEL` | `qwen2.5:7b` | default Ollama model |
 | `ATOMICS_OLLAMA_TIMEOUT` | `300` | **per-request seconds** — raise for slow thinking models |
 | `ATOMICS_VLLM_HOST` | `http://localhost:8000/v1` | vLLM / OpenAI-compatible gateway |
+| `ATOMICS_VLLM_API_KEY` | — | bearer token for a keyed gateway; empty uses `INFERENCE_API_KEY` from a vllm control file, else `dummy` |
 | `ATOMICS_VLLM_TIMEOUT` | `300` | per-request seconds for vLLM |
 | `ATOMICS_BUDGET_LIMIT_USD` | `50.00` | hard cost cap per run |
 | `ATOMICS_DB_PATH` | platform | SQLite location |

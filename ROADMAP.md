@@ -26,6 +26,13 @@ major tag moved by the publish workflow.
   with the expected argument key (`get_weather`/`city`,
   `search_docs`/`query`, `list_files`/`directory`). Calls were not
   executed. This is one model on one backend, not a fleet matrix.
+- **`atomics tooluse` on a keyed Strata gateway (`2026-12-23`).**
+  `--provider vllm`, model `qwen4-35b-a3b-balanced`, `--runs 3`,
+  model-default temperature, `--no-save`. Probe passed
+  (`tool_capable=True`). Integrity `complete`. `correct_call_rate`
+  `100.0%` (`18/18`). Calls were not executed. The gateway required a
+  bearer; listing and generate both used it. Host and key stay off the
+  record.
 
 - **Reference judge (`gemma4:26b`).** A red/blue study on six local models
   (2026-09-23) put `granite4.2:8b`, `gemma4:26b`, and `qwen3.8:27b` in the same

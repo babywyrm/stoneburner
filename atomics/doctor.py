@@ -90,6 +90,45 @@ def _warn_env_shadows_keychain(console: Console) -> None:
             )
 
 
+def _probe_vllm_gateway(console: Console, settings: AtomicsSettings, url: str) -> None:
+    """Reach a vllm control-file gateway. Never print the bearer or listing args."""
+    import httpx
+
+    from atomics.inference import load_control_file, overlay_vllm_api_key
+    from atomics.validation import validate_endpoint_url
+
+    try:
+        base = validate_endpoint_url(url, label="INFERENCE_URL")
+    except ValueError:
+        console.print("[yellow]vLLM[/yellow] endpoint unusable")
+        return
+    key = overlay_vllm_api_key(
+        settings_key=settings.vllm_api_key,
+        target=load_control_file(),
+    )
+    headers = {"Authorization": f"Bearer {key}"} if key else None
+    try:
+        response = httpx.get(f"{base.rstrip('/')}/models", timeout=5, headers=headers)
+        if response.status_code == 401:
+            console.print(
+                "[yellow]vLLM[/yellow] listing returned 401; set "
+                "ATOMICS_VLLM_API_KEY or INFERENCE_API_KEY"
+            )
+            return
+        response.raise_for_status()
+        payload = response.json()
+        data = payload.get("data", []) if isinstance(payload, dict) else []
+        names = [
+            str(entry.get("id", ""))
+            for entry in data[:5]
+            if isinstance(entry, dict) and entry.get("id")
+        ]
+        listed = f": {', '.join(names)}" if names else ""
+        console.print(f"[green]vLLM[/green] reachable — {len(data)} model(s){listed}")
+    except Exception:
+        console.print("[yellow]vLLM[/yellow] not reachable")
+
+
 def _warn_cpu_offload(console: Console, ollama_host: str) -> None:
     """Name each loaded model not fully in VRAM: a GPU run on CPU is hours slower."""
     import httpx
@@ -188,6 +227,8 @@ def run_doctor(settings: AtomicsSettings | None = None) -> int:
     else:
         console.print(f"[green]inference.env[/green] {view.path}")
         console.print(f"[dim]  backend={view.backend} url={view.url} model={view.model}[/dim]")
+        if view.backend == "vllm" and view.url:
+            _probe_vllm_gateway(console, settings, view.url)
 
     ollama_host = settings.ollama_host
     ollama_reachable = False
