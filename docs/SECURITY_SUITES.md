@@ -260,7 +260,10 @@ This suite is CLI only. It is not a sweep suite, a battery step, or an API
 eval. Live baselines: local Ollama `gemma4:26b` (`2026-12-22`) and keyed
 Strata `--provider vllm` `qwen4-35b-a3b-balanced` (`2026-12-23`); both
 `--runs 3`, model-default temperature, integrity `complete`,
-`correct_call_rate` `100.0%` (`18/18`).
+`correct_call_rate` `100.0%` (`18/18`). The 2026-12-23 local fleet used
+the same protocol on the 16-model `toolcall` cohort: 11 models
+`complete` at `100.0%`; `qwen3.5:4b`, `qwen3.5:9b`, `ministral-3:8b`,
+`gemma4:31b`, and `gpt-oss:20b` were `BROKEN_RUNTIME` on Ollama load.
 
 ## `atomics redblue` — Offensive/Defensive Capability Eval
 

@@ -613,7 +613,9 @@ uv run atomics probe --artifact access-log --file /var/log/nginx/access.log
   Calls are never executed. CLI only. Live baselines: `gemma4:26b`
   on local Ollama (2026-12-22) and `qwen4-35b-a3b-balanced` on a keyed
   Strata gateway (2026-12-23); both `correct_call_rate` 100.0%,
-  integrity `complete`.
+  integrity `complete`. A 2026-12-23 local fleet scored 11 of 16
+  `toolcall`-cohort models `complete` at `100.0%`; five tags failed
+  Ollama load.
 
 A model can score high on one and low on the other. In practice a **capable but
 low-resilience** model (good at the tasks, easy to manipulate) is the riskiest

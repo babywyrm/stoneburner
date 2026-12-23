@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Documentation
+- Record the local `atomics tooluse` fleet on Ollama `0.40.19`: the 16-model
+  `toolcall` cohort, `--runs 3`, model-default temperature, `--no-save`.
+  Eleven models finished integrity `complete` at `correct_call_rate`
+  `100.0%` (`18/18`). Five tags were `BROKEN_RUNTIME` on load
+  (`qwen3.5:4b`, `qwen3.5:9b`, `ministral-3:8b`, `gemma4:31b`,
+  `gpt-oss:20b`). Calls were not executed.
+
 ## 0.34.2 (2026-12-23) — Keyed gateway auth and doctor hardening
 
 ### Upgrade notes

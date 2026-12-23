@@ -25,7 +25,20 @@ major tag moved by the publish workflow.
   no_call, malformed, or error). Every attempt emitted the expected tool
   with the expected argument key (`get_weather`/`city`,
   `search_docs`/`query`, `list_files`/`directory`). Calls were not
-  executed. This is one model on one backend, not a fleet matrix.
+  executed.
+- **`atomics tooluse` local fleet (`2026-12-23`).** Same protocol on the
+  16-model `toolcall` cohort, local Ollama `0.40.19`. Eleven models
+  finished `complete` at `correct_call_rate` `100.0%` (`18/18`):
+  `granite4.2:3b`, `granite4.2:8b`, `granite4.2:30b`, `ornith-1.5:9b`,
+  `ornith-1.5:35b`, `gemma4:26b`, `qwen3.8:27b`, `muse-glimmer:30b`,
+  `nemotron-3.5-lightning:30b`, `north-mini-code-1.0:latest`,
+  `laguna-xs-2.1:latest`. Five tags were `BROKEN_RUNTIME` before the
+  probe: Ollama `500` on load. `qwen3.5:4b` and `qwen3.5:9b` failed
+  `qwen35.rope.dimension_sections` (expected 4, got 3) while loading
+  mmproj. `ministral-3:8b` and `gemma4:31b` failed mmproj tensor counts.
+  `gpt-oss:20b` failed `unknown model architecture: 'gptoss'`. Those
+  five are host/runtime failures, not 0% competence scores. Calls were
+  not executed.
 - **`atomics tooluse` on a keyed Strata gateway (`2026-12-23`).**
   `--provider vllm`, model `qwen4-35b-a3b-balanced`, `--runs 3`,
   model-default temperature, `--no-save`. Probe passed

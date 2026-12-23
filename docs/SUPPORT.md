@@ -68,6 +68,9 @@ Live runs on record: `toolcall` on every live provider above;
 runs on record (`gemma4:26b`, local Ollama, `--runs 3`, 2026-12-22;
 `qwen4-35b-a3b-balanced`, keyed Strata `--provider vllm`, `--runs 3`,
 2026-12-23; both `correct_call_rate` 100.0%, integrity `complete`).
+A 2026-12-23 local fleet on the 16-model `toolcall` cohort finished
+11 models `complete` at `100.0%`; five tags were `BROKEN_RUNTIME` on
+Ollama load.
 
 ## API, MCP, and REPL
 
