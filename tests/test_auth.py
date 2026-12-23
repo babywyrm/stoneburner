@@ -1337,3 +1337,39 @@ async def test_oauth_hardens_callback_error_empty_code_and_nonfinite_expiry(tmp_
     finally:
         srv2.shutdown()
         srv2.server_close()
+
+
+@pytest.mark.asyncio
+async def test_oauth_token_client_disables_redirects(tmp_path: Path):
+    """Token posts carry codes and refresh tokens; a redirect must not follow."""
+    from unittest.mock import AsyncMock, MagicMock, patch
+
+    mock_resp = MagicMock()
+    mock_resp.raise_for_status = MagicMock()
+    mock_resp.json = MagicMock(
+        return_value={
+            "access_token": "at-from-exchange",
+            "refresh_token": "rt-exchange",
+            "expires_in": 3600,
+        }
+    )
+    mock_client = AsyncMock()
+    mock_client.post = AsyncMock(return_value=mock_resp)
+    mock_client.__aenter__ = AsyncMock(return_value=mock_client)
+    mock_client.__aexit__ = AsyncMock(return_value=False)
+    seen: list[dict[str, object]] = []
+
+    def _spy_client(*_args: object, **kwargs: object) -> AsyncMock:
+        seen.append(kwargs)
+        return mock_client
+
+    store = TokenStore(tmp_path / "auth.json")
+    auth = OAuthPKCEAuth(profile=OPENAI_PROFILE, store=store)
+    with patch("httpx.AsyncClient", side_effect=_spy_client):
+        await auth._exchange_code(
+            code="auth-code",
+            verifier="verifier-123",
+            redirect_uri="http://localhost:19274/callback",
+        )
+    assert seen
+    assert seen[0].get("follow_redirects") is False

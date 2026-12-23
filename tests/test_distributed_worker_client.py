@@ -204,6 +204,20 @@ async def test_poll_and_execute_dispatches_full_mode_to_execute_full_run(mock_ht
     await worker.close()
 
 
+def test_worker_client_disables_redirects():
+    seen: list[dict[str, object]] = []
+    client = AsyncMock()
+
+    def _spy_client(*_args: object, **kwargs: object) -> AsyncMock:
+        seen.append(kwargs)
+        return client
+
+    with patch("atomics.distributed.worker_client.httpx.AsyncClient", side_effect=_spy_client):
+        WorkerClient(coordinator_url="http://coordinator:8000", api_key="secret")
+    assert seen
+    assert seen[0].get("follow_redirects") is False
+
+
 def test_worker_client_validates_coordinator_and_endpoint_urls(mock_httpx_client):
     with pytest.raises(ValueError, match="scheme"):
         WorkerClient(coordinator_url="file:///etc/passwd", api_key="secret")

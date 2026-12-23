@@ -167,10 +167,11 @@ Secrets stored via `atomics secrets set` use the OS keychain (macOS Keychain,
 Linux secret-service, Windows Credential Locker). Values are never written to
 disk as plaintext, never logged, and never included in exported results.
 Known names: `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GROQ_API_KEY`,
-`TOGETHER_API_KEY`, `GEMINI_API_KEY`, plus `OLLAMA_API_KEY` and Bedrock
-store-only names. `load_settings()` backfills the five paid API keys when
-env / `.env` are empty. `atomics secrets get` masks values by default;
-use `--show` to reveal.
+`TOGETHER_API_KEY`, `GEMINI_API_KEY`, `ATOMICS_VLLM_API_KEY`, plus
+`OLLAMA_API_KEY` and Bedrock store-only names. `load_settings()` backfills
+the five paid API keys and the vLLM gateway key when env / `.env` are
+empty. `atomics secrets get` masks values by default; use `--show` to
+reveal.
 
 ## URL validation
 
@@ -195,10 +196,11 @@ link-local block to `endpoint` (`422`). Operators can lock outbound `host`,
 or URL prefixes via `--allowed-host` / `--allowed-hosts` on `atomics server` and
 `--allowed-hosts` or `--lock-host` on `atomics worker` (`--lock-host` also pins
 `provider` and `judge_provider` to the worker's configured backend). Target
-profile, QA, load (`stress`, `soak`, `scenario`), `probe`, and webhook HTTP
-clients disable redirects (`follow_redirects=False`), allowlist profile
-`http.method` (`GET`, `POST`, `PUT`, `PATCH`, `DELETE`), and reject custom HTTP
-headers containing empty/colon names or control characters (`CWE-113`).
+profile, QA, load (`stress`, `soak`, `scenario`), `probe`, webhook, provider,
+inventory, doctor, MCP, worker, and OAuth HTTP clients disable redirects
+(`follow_redirects=False`). Profile clients also allowlist `http.method`
+(`GET`, `POST`, `PUT`, `PATCH`, `DELETE`) and reject custom HTTP headers
+containing empty/colon names or control characters (`CWE-113`).
 
 ## API server exposure
 

@@ -129,7 +129,7 @@ class VllmProvider(OpenAICompatibleTools, BaseProvider):
         self._default_model = default_model
         self._api_key = api_key
         self._timeout = timeout
-        self._client = client or httpx.AsyncClient()
+        self._client = client or httpx.AsyncClient(follow_redirects=False)
 
     @property
     def name(self) -> str:

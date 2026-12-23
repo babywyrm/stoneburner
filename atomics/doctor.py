@@ -10,6 +10,7 @@ import sys
 from dataclasses import dataclass
 
 from rich.console import Console
+from rich.markup import escape
 
 from atomics.config import AtomicsSettings, load_settings
 from atomics.paths import default_data_dir, default_db_path
@@ -81,6 +82,7 @@ def _warn_env_shadows_keychain(console: Console) -> None:
         "GROQ_API_KEY",
         "TOGETHER_API_KEY",
         "GEMINI_API_KEY",
+        "ATOMICS_VLLM_API_KEY",
     ):
         env_val = os.environ.get(name) or ""
         stored = get_secret(name) or ""
@@ -108,7 +110,12 @@ def _probe_vllm_gateway(console: Console, settings: AtomicsSettings, url: str) -
     )
     headers = {"Authorization": f"Bearer {key}"} if key else None
     try:
-        response = httpx.get(f"{base.rstrip('/')}/models", timeout=5, headers=headers)
+        response = httpx.get(
+            f"{base.rstrip('/')}/models",
+            timeout=5,
+            headers=headers,
+            follow_redirects=False,
+        )
         if response.status_code == 401:
             console.print(
                 "[yellow]vLLM[/yellow] listing returned 401; set "
@@ -123,7 +130,7 @@ def _probe_vllm_gateway(console: Console, settings: AtomicsSettings, url: str) -
             for entry in data[:5]
             if isinstance(entry, dict) and entry.get("id")
         ]
-        listed = f": {', '.join(names)}" if names else ""
+        listed = f": {', '.join(escape(name) for name in names)}" if names else ""
         console.print(f"[green]vLLM[/green] reachable — {len(data)} model(s){listed}")
     except Exception:
         console.print("[yellow]vLLM[/yellow] not reachable")
@@ -136,15 +143,18 @@ def _warn_cpu_offload(console: Console, ollama_host: str) -> None:
     from atomics.benchmark.labcompare import vram_fit_from_ps
 
     try:
-        ps = httpx.get(f"{ollama_host.rstrip('/')}/api/ps", timeout=5).json()
-        loaded = [m["name"] for m in ps.get("models", [])]
+        ps = httpx.get(
+            f"{ollama_host.rstrip('/')}/api/ps", timeout=5, follow_redirects=False
+        ).json()
+        loaded = [str(m["name"]) for m in ps.get("models", [])]
     except Exception:
         return
     for name in loaded:
         fit, _ = vram_fit_from_ps(ps, name)
         if fit is not None and fit < 1:
             console.print(
-                f"[yellow]Ollama[/yellow] {name} loaded {fit:.0%} in VRAM; the rest runs on CPU"
+                f"[yellow]Ollama[/yellow] {escape(name)} loaded {fit:.0%} in VRAM; "
+                "the rest runs on CPU"
             )
 
 
@@ -217,28 +227,47 @@ def run_doctor(settings: AtomicsSettings | None = None) -> int:
         console.print("[yellow]boto3[/yellow] not installed (optional; needed for Bedrock)")
 
     from atomics.inference import inspect_control_file
+    from atomics.validation import validate_endpoint_url
 
     view = inspect_control_file()
+    next_url: str | None = None
     if view is None:
         console.print(
             "[dim]inference.env:[/dim] not found "
             "(optional; $INFERENCE_ENV or /etc/agentic/inference.env)"
         )
     else:
-        console.print(f"[green]inference.env[/green] {view.path}")
-        console.print(f"[dim]  backend={view.backend} url={view.url} model={view.model}[/dim]")
+        shown_url = view.url
+        if view.url:
+            try:
+                shown_url = validate_endpoint_url(view.url, label="INFERENCE_URL")
+                next_url = shown_url
+            except ValueError:
+                shown_url = "unusable"
+        console.print(f"[green]inference.env[/green] {escape(view.path)}")
+        console.print(
+            "[dim]  backend="
+            f"{escape(view.backend)} url={escape(shown_url)} model={escape(view.model)}[/dim]"
+        )
         if view.backend == "vllm" and view.url:
             _probe_vllm_gateway(console, settings, view.url)
 
-    ollama_host = settings.ollama_host
     ollama_reachable = False
-    console.print(f"[dim]Ollama endpoint:[/dim] {ollama_host}")
+    try:
+        ollama_host = validate_endpoint_url(settings.ollama_host, label="Ollama endpoint")
+    except ValueError:
+        console.print("[yellow]Ollama[/yellow] endpoint unusable")
+        ollama_host = ""
+    else:
+        console.print(f"[dim]Ollama endpoint:[/dim] {escape(ollama_host)}")
     try:
         import httpx
 
-        r = httpx.get(f"{ollama_host.rstrip('/')}/api/tags", timeout=5)
+        if not ollama_host:
+            raise ValueError("unusable")
+        r = httpx.get(f"{ollama_host.rstrip('/')}/api/tags", timeout=5, follow_redirects=False)
         models = r.json().get("models", [])
-        names = [m["name"] for m in models[:5]]
+        names = [escape(str(m["name"])) for m in models[:5]]
         ollama_reachable = True
         console.print(
             f"[green]Ollama[/green] reachable — {len(models)} model(s): {', '.join(names)}"
@@ -296,12 +325,12 @@ def run_doctor(settings: AtomicsSettings | None = None) -> int:
         ollama_reachable=ollama_reachable,
         has_claude_key=bool(settings.anthropic_api_key),
         inference_backend=view.backend if view is not None else None,
-        inference_url=view.url if view is not None else None,
+        inference_url=next_url,
         inference_model=view.model if view is not None else None,
     )
     if step is not None:
         console.print()
-        console.print(f"[bold]Next:[/bold] {step.command}")
+        console.print(f"[bold]Next:[/bold] {escape(step.command)}")
         console.print(f"[dim]{step.reason}[/dim]")
 
     return 1 if errors else 0

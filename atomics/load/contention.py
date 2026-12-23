@@ -125,7 +125,7 @@ async def run_contention(
     result = ContentionResult(host=host, models=list(models), phase_seconds=phase_seconds)
     t0 = time.monotonic()
 
-    async with httpx.AsyncClient(timeout=httpx.Timeout(300.0)) as client:
+    async with httpx.AsyncClient(timeout=httpx.Timeout(300.0), follow_redirects=False) as client:
         # Phase 1: solo baselines
         for model in models:
             solo = await _run_model_phase(

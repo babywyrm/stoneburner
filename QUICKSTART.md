@@ -253,7 +253,7 @@ Cloud keys are optional. Store them in the OS keychain if you use them:
 ```bash
 atomics secrets set ANTHROPIC_API_KEY
 atomics secrets set OPENAI_API_KEY
-# also GROQ_API_KEY, TOGETHER_API_KEY, GEMINI_API_KEY
+# also GROQ_API_KEY, TOGETHER_API_KEY, GEMINI_API_KEY, ATOMICS_VLLM_API_KEY
 # or: export ANTHROPIC_API_KEY=...
 # or: export OPENAI_API_KEY=...
 ```
@@ -826,7 +826,7 @@ Set via env vars (prefix `ATOMICS_`) or a `.env` file in the repo root:
 | `ATOMICS_OLLAMA_MODEL` | `qwen2.5:7b` | default Ollama model |
 | `ATOMICS_OLLAMA_TIMEOUT` | `300` | **per-request seconds** — raise for slow thinking models |
 | `ATOMICS_VLLM_HOST` | `http://localhost:8000/v1` | vLLM / OpenAI-compatible gateway |
-| `ATOMICS_VLLM_API_KEY` | — | bearer token for a keyed gateway; empty uses `INFERENCE_API_KEY` from a vllm control file, else `dummy` |
+| `ATOMICS_VLLM_API_KEY` | — | bearer token for a keyed gateway; empty uses the keychain, then `INFERENCE_API_KEY` from a vllm control file, else `dummy` |
 | `ATOMICS_VLLM_TIMEOUT` | `300` | per-request seconds for vLLM |
 | `ATOMICS_BUDGET_LIMIT_USD` | `50.00` | hard cost cap per run |
 | `ATOMICS_DB_PATH` | platform | SQLite location |

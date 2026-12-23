@@ -77,9 +77,10 @@ llama-swap and Strata report which model is loaded on `GET /v1/models`;
 `atomics models --provider vllm` and `list_models` keep that state
 (`loaded` / `standby`). Requesting a standby model is what swaps it in.
 A keyed gateway needs a bearer on the CLI path, including
-`atomics models --provider vllm`. `ATOMICS_VLLM_API_KEY` wins; otherwise
-`make_provider` and inventory send `INFERENCE_API_KEY` from a vllm
-control file. `provider_from_target` already sends `INFERENCE_API_KEY`.
+`atomics models --provider vllm`. `ATOMICS_VLLM_API_KEY` wins, including a
+value backfilled from the OS keychain; otherwise `make_provider` and
+inventory send `INFERENCE_API_KEY` from a vllm control file.
+`provider_from_target` already sends `INFERENCE_API_KEY`.
 
 ---
 
@@ -152,10 +153,12 @@ Precedence, highest first:
 
 1. Explicit CLI flags (`--ollama-host`, `--vllm-host`, `--model`)
 2. `ATOMICS_OLLAMA_HOST` / `ATOMICS_OLLAMA_MODEL` / `ATOMICS_VLLM_HOST` /
-   `ATOMICS_VLLM_MODEL` / `ATOMICS_VLLM_API_KEY`
-3. The control file, and only when `--provider` matches `INFERENCE_BACKEND`
-   (`INFERENCE_API_KEY` fills a vllm bearer when the env key is unset)
-4. Built-in defaults (`http://localhost:11434`, `qwen2.5:7b`, …)
+   `ATOMICS_VLLM_MODEL` / `ATOMICS_VLLM_API_KEY`, including `.env`
+3. OS keychain `ATOMICS_VLLM_API_KEY` via `load_settings()`, for the
+   gateway bearer only
+4. The control file, and only when `--provider` matches `INFERENCE_BACKEND`
+   (`INFERENCE_API_KEY` fills a vllm bearer when the settings key is unset)
+5. Built-in defaults (`http://localhost:11434`, `qwen2.5:7b`, …)
 
 The provider name is never taken from the file. `atomics run` with no
 `--provider` still uses Claude. A box wired to Ollama is

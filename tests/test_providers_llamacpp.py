@@ -13,6 +13,25 @@ from atomics.providers.base import BaseProvider
 from atomics.providers.llamacpp import LlamaCppProvider
 
 
+@pytest.mark.asyncio
+async def test_llamacpp_default_client_disables_redirects(monkeypatch):
+    seen: list[dict[str, object]] = []
+    real_client = httpx.AsyncClient
+
+    def _spy_client(*args: object, **kwargs: object) -> httpx.AsyncClient:
+        seen.append(kwargs)
+        return real_client(*args, **kwargs)  # type: ignore[arg-type]
+
+    monkeypatch.setattr("atomics.providers.llamacpp.httpx.AsyncClient", _spy_client)
+    provider = LlamaCppProvider(base_url="http://fake:8080")
+    try:
+        assert seen
+        assert seen[0].get("follow_redirects") is False
+        assert provider._client.follow_redirects is False
+    finally:
+        await provider.aclose()
+
+
 def _fake_response(text: str = "OK", inp: int = 10, out: int = 5) -> httpx.Response:
     body = {
         "choices": [{"message": {"content": text}}],

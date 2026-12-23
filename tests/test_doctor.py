@@ -242,7 +242,7 @@ def test_doctor_probes_vllm_inference_env_without_leaking_key(capsys, tmp_path, 
     settings = AtomicsSettings(db_path=tmp_path / "doc.db")
     seen: list[tuple[str, dict[str, str]]] = []
 
-    def fake_get(url, timeout=5, headers=None):
+    def fake_get(url, timeout=5, headers=None, **_kwargs):
         seen.append((str(url), dict(headers or {})))
         mock_response = type("R", (), {})()
         mock_response.status_code = 200
@@ -272,7 +272,7 @@ def test_doctor_vllm_listing_401_does_not_leak_key(capsys, tmp_path, monkeypatch
     monkeypatch.delenv("BRAIN_ENV", raising=False)
     settings = AtomicsSettings(db_path=tmp_path / "doc.db")
 
-    def fake_get(url, timeout=5, headers=None):
+    def fake_get(url, timeout=5, headers=None, **_kwargs):
         mock_response = type("R", (), {})()
         mock_response.status_code = 401 if str(url).endswith("/models") else 200
         mock_response.json = lambda: {"models": []}
@@ -301,7 +301,7 @@ def test_doctor_vllm_unreachable_and_unusable_url(capsys, tmp_path, monkeypatch)
         "INFERENCE_BACKEND=vllm\nINFERENCE_URL=http://127.0.0.1:8000/v1\nINFERENCE_MODEL=m\n"
     )
 
-    def boom(url, timeout=5, headers=None):
+    def boom(url, timeout=5, headers=None, **_kwargs):
         if str(url).endswith("/models"):
             raise ConnectionError("refused")
         mock_response = type("R", (), {})()
@@ -475,3 +475,97 @@ def test_doctor_is_quiet_when_ollama_has_no_ps(capsys, tmp_path):
     out = capsys.readouterr().out
     assert "reachable" in out
     assert "in VRAM" not in out
+
+
+def test_doctor_does_not_print_embedded_credentials_from_inference_url(
+    capsys, tmp_path, monkeypatch
+):
+    env_path = tmp_path / "inference.env"
+    env_path.write_text(
+        "INFERENCE_BACKEND=vllm\n"
+        "INFERENCE_URL=http://user:s3cret-must-not-leak@127.0.0.1:8000/v1\n"
+        "INFERENCE_MODEL=m\n"
+    )
+    monkeypatch.setenv("INFERENCE_ENV", str(env_path))
+    monkeypatch.delenv("BRAIN_ENV", raising=False)
+    settings = AtomicsSettings(db_path=tmp_path / "doc.db")
+    assert run_doctor(settings=settings) == 0
+    out = capsys.readouterr().out
+    assert "s3cret-must-not-leak" not in out
+    assert "user:s3cret-must-not-leak" not in out
+    assert "unusable" in out
+
+
+def test_doctor_does_not_print_embedded_credentials_from_ollama_host(capsys, tmp_path, monkeypatch):
+    monkeypatch.setenv(
+        "ATOMICS_OLLAMA_HOST",
+        "http://user:s3cret-must-not-leak@127.0.0.1:11434",
+    )
+    settings = AtomicsSettings(db_path=tmp_path / "doc.db")
+    run_doctor(settings=settings)
+    out = capsys.readouterr().out
+    assert "s3cret-must-not-leak" not in out
+    assert "user:s3cret-must-not-leak" not in out
+
+
+def test_doctor_vllm_probe_disables_redirects(capsys, tmp_path, monkeypatch):
+    env_path = tmp_path / "inference.env"
+    env_path.write_text(
+        "INFERENCE_BACKEND=vllm\n"
+        "INFERENCE_URL=http://127.0.0.1:8000/v1\n"
+        "INFERENCE_MODEL=m\n"
+        "INFERENCE_API_KEY=sk-secret-must-not-leak\n"
+    )
+    monkeypatch.setenv("INFERENCE_ENV", str(env_path))
+    monkeypatch.delenv("BRAIN_ENV", raising=False)
+    settings = AtomicsSettings(db_path=tmp_path / "doc.db")
+    seen: list[dict[str, object]] = []
+
+    def fake_get(url, timeout=5, headers=None, follow_redirects=True):
+        seen.append({"url": str(url), "follow_redirects": follow_redirects})
+        mock_response = type("R", (), {})()
+        mock_response.status_code = 200
+        mock_response.json = lambda: {"data": [{"id": "m"}], "models": []}
+        mock_response.raise_for_status = lambda: None
+        return mock_response
+
+    from unittest.mock import patch
+
+    with patch("httpx.get", side_effect=fake_get):
+        assert run_doctor(settings=settings) == 0
+    model_calls = [row for row in seen if str(row["url"]).endswith("/models")]
+    assert model_calls
+    assert model_calls[0]["follow_redirects"] is False
+    tag_calls = [row for row in seen if str(row["url"]).endswith("/api/tags")]
+    assert tag_calls
+    assert tag_calls[0]["follow_redirects"] is False
+    assert "sk-secret-must-not-leak" not in capsys.readouterr().out
+
+
+def test_doctor_escapes_rich_markup_from_inference_env(capsys, tmp_path, monkeypatch):
+    env_path = tmp_path / "inference.env"
+    env_path.write_text(
+        "INFERENCE_BACKEND=vllm\n"
+        "INFERENCE_URL=http://127.0.0.1:8000/v1\n"
+        "INFERENCE_MODEL=[red]markup-must-escape[/red]\n"
+    )
+    monkeypatch.setenv("INFERENCE_ENV", str(env_path))
+    monkeypatch.delenv("BRAIN_ENV", raising=False)
+    settings = AtomicsSettings(db_path=tmp_path / "doc.db")
+
+    def fake_get(url, timeout=5, headers=None, **_kwargs):
+        mock_response = type("R", (), {})()
+        mock_response.status_code = 200
+        mock_response.json = lambda: {
+            "data": [{"id": "[red]markup-must-escape[/red]"}],
+            "models": [],
+        }
+        mock_response.raise_for_status = lambda: None
+        return mock_response
+
+    from unittest.mock import patch
+
+    with patch("httpx.get", side_effect=fake_get):
+        assert run_doctor(settings=settings) == 0
+    out = capsys.readouterr().out
+    assert "[red]markup-must-escape[/red]" in out

@@ -38,6 +38,27 @@ def test_brain_gateway_strips_trailing_slash():
 
 
 @pytest.mark.asyncio
+async def test_brain_gateway_default_client_disables_redirects(monkeypatch):
+    import httpx
+
+    seen: list[dict[str, object]] = []
+    real_client = httpx.AsyncClient
+
+    def _spy_client(*args: object, **kwargs: object) -> httpx.AsyncClient:
+        seen.append(kwargs)
+        return real_client(*args, **kwargs)  # type: ignore[arg-type]
+
+    monkeypatch.setattr("atomics.providers.brain_gateway.httpx.AsyncClient", _spy_client)
+    provider = BrainGatewayProvider(url="http://fake:8080")
+    try:
+        assert seen
+        assert seen[0].get("follow_redirects") is False
+        assert provider._client.follow_redirects is False
+    finally:
+        await provider.aclose()
+
+
+@pytest.mark.asyncio
 async def test_brain_gateway_generate_success(
     scripted_clock: Callable[[ModuleType, float], None],
 ):

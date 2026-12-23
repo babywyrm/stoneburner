@@ -232,7 +232,8 @@ def overlay_vllm_api_key(
     Precedence: ``ATOMICS_VLLM_API_KEY`` / settings, then the control file
     when its backend is ``vllm``. Empty means the caller keeps ``dummy``.
     ``env`` is accepted so tests can pin the process environment; the
-    settings key already reflects ``ATOMICS_VLLM_API_KEY`` in production.
+    settings key already reflects env, ``.env``, and the OS keychain
+    after ``load_settings()``.
     """
     if settings_key:
         return settings_key

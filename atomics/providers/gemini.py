@@ -63,7 +63,7 @@ class GeminiProvider(OpenAICompatibleTools, BaseProvider):
         self._api_key = api_key
         self._default_model = default_model
         self._timeout = timeout
-        self._client = client or httpx.AsyncClient()
+        self._client = client or httpx.AsyncClient(follow_redirects=False)
         self._base_url = "https://generativelanguage.googleapis.com/v1beta/openai"
 
     @property

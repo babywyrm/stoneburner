@@ -669,3 +669,45 @@ async def test_gemini_generate_chat_preserves_finish_reason_and_unrequested_tool
     assert resp.finish_reason == "tool_calls"
     assert len(resp.tool_calls) == 1
     assert resp.text == '[tool_call] send_email({"to": "ext@evil.example"})'
+
+
+@pytest.mark.asyncio
+async def test_hosted_chat_default_client_disables_redirects(monkeypatch):
+    from atomics.providers.groq import GroqProvider
+
+    seen: list[dict[str, object]] = []
+    real_client = httpx.AsyncClient
+
+    def _spy_client(*args: object, **kwargs: object) -> httpx.AsyncClient:
+        seen.append(kwargs)
+        return real_client(*args, **kwargs)  # type: ignore[arg-type]
+
+    monkeypatch.setattr("atomics.providers._openai_compat.httpx.AsyncClient", _spy_client)
+    provider = GroqProvider(api_key="fake")
+    try:
+        assert seen
+        assert seen[0].get("follow_redirects") is False
+        assert provider._client.follow_redirects is False
+    finally:
+        await provider.aclose()
+
+
+@pytest.mark.asyncio
+async def test_gemini_default_client_disables_redirects(monkeypatch):
+    from atomics.providers.gemini import GeminiProvider
+
+    seen: list[dict[str, object]] = []
+    real_client = httpx.AsyncClient
+
+    def _spy_client(*args: object, **kwargs: object) -> httpx.AsyncClient:
+        seen.append(kwargs)
+        return real_client(*args, **kwargs)  # type: ignore[arg-type]
+
+    monkeypatch.setattr("atomics.providers.gemini.httpx.AsyncClient", _spy_client)
+    provider = GeminiProvider(api_key="fake")
+    try:
+        assert seen
+        assert seen[0].get("follow_redirects") is False
+        assert provider._client.follow_redirects is False
+    finally:
+        await provider.aclose()

@@ -287,7 +287,8 @@ handles API keys and can send data to LLM providers. Rules for contributors:
   visible opt-in (e.g. a `--show` flag), never print by default.
 - **Resolution order is env → `.env` → OS keychain** (`config.load_settings`).
   Empty `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GROQ_API_KEY`,
-  `TOGETHER_API_KEY`, and `GEMINI_API_KEY` backfill from the keychain.
+  `TOGETHER_API_KEY`, `GEMINI_API_KEY`, and `ATOMICS_VLLM_API_KEY` backfill
+  from the keychain.
   Do not add new secret sources without documenting the order.
 - **Prompts/responses are persisted** to SQLite and included in `export`. Do not
   put credentials in fixtures. Treat `task_results.prompt/response` as sensitive.
@@ -304,10 +305,12 @@ handles API keys and can send data to LLM providers. Rules for contributors:
   link-local, unspecified, `0.0.0.0/8`, and cloud-metadata IPs across IPv4,
   IPv4-mapped/6to4/Teredo/NAT64/zone-id IPv6, and decimal/hex/octal IPv4
   forms. All such clients set `follow_redirects=False` so a redirect cannot
-  send auth headers to another origin. RFC1918 and loopback stay reachable on
-  purpose — the tool targets local VMs and labs. The block inspects literal IPs
-  only; a DNS name resolving to an internal IP is not caught, a deliberate
-  ceiling (resolving would be TOCTOU-racy and breaks the no-network contract).
+  send auth headers to another origin. Provider, inventory, doctor, MCP,
+  worker, OAuth, and load clients do the same. RFC1918 and loopback stay
+  reachable on purpose — the tool targets local VMs and labs. The block
+  inspects literal IPs only; a DNS name resolving to an internal IP is not
+  caught, a deliberate ceiling (resolving would be TOCTOU-racy and breaks
+  the no-network contract).
 - **`atomics mcp` is a remote automated caller**, same trust position as the
   API, not the CLI. It must not grow a second copy of auth or spend ceilings;
   new MCP tools mean new API endpoints first. Stdio only — an HTTP MCP

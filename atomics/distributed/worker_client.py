@@ -67,6 +67,7 @@ class WorkerClient:
         self._client = httpx.AsyncClient(
             headers={"X-API-Key": api_key},
             timeout=httpx.Timeout(30.0),
+            follow_redirects=False,
         )
 
     async def register(self) -> None:

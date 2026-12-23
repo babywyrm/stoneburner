@@ -3,6 +3,17 @@
 ## Unreleased
 
 ### Fixed
+- `atomics doctor` no longer prints embedded credentials from
+  `INFERENCE_URL` or `ATOMICS_OLLAMA_HOST`. An unusable URL is shown as
+  `unusable`, and the suggested next command omits that host
+  (`atomics/doctor.py`). Control-file fields and listing model ids are
+  escaped before Rich rendering.
+- `load_settings()` backfills `ATOMICS_VLLM_API_KEY` from the OS keychain
+  when env / `.env` are empty (`atomics/config.py`). `atomics secrets set`
+  accepts that name without `--force`.
+- HTTP clients that send a bearer, `X-API-Key`, or OAuth token material
+  set `follow_redirects=False` explicitly, including provider, inventory,
+  doctor, MCP, worker, OAuth, and load clients.
 - `make_provider("vllm")` sends `ATOMICS_VLLM_API_KEY` when set
   (`atomics/providers/factory.py`). A keyed OpenAI-compatible gateway such
   as Strata rejected the hard-coded `dummy` bearer, so CLI health checks

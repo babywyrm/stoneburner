@@ -72,7 +72,7 @@ class LlamaCppProvider(OpenAICompatibleTools, BaseProvider):
         self._base_url = base_url.rstrip("/")
         self._default_model = default_model
         self._timeout = timeout
-        self._client = client or httpx.AsyncClient()
+        self._client = client or httpx.AsyncClient(follow_redirects=False)
 
     @property
     def name(self) -> str:

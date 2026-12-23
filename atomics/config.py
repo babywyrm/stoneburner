@@ -74,14 +74,17 @@ def load_settings() -> AtomicsSettings:
 
     from atomics.secrets import get_secret
 
-    for attr, name in (
-        ("anthropic_api_key", "ANTHROPIC_API_KEY"),
-        ("openai_api_key", "OPENAI_API_KEY"),
-        ("groq_api_key", "GROQ_API_KEY"),
-        ("together_api_key", "TOGETHER_API_KEY"),
-        ("gemini_api_key", "GEMINI_API_KEY"),
-    ):
-        if not getattr(settings, attr):
-            setattr(settings, attr, get_secret(name) or "")
+    if not settings.anthropic_api_key:
+        settings.anthropic_api_key = get_secret("ANTHROPIC_API_KEY") or ""
+    if not settings.openai_api_key:
+        settings.openai_api_key = get_secret("OPENAI_API_KEY") or ""
+    if not settings.groq_api_key:
+        settings.groq_api_key = get_secret("GROQ_API_KEY") or ""
+    if not settings.together_api_key:
+        settings.together_api_key = get_secret("TOGETHER_API_KEY") or ""
+    if not settings.gemini_api_key:
+        settings.gemini_api_key = get_secret("GEMINI_API_KEY") or ""
+    if not settings.vllm_api_key:
+        settings.vllm_api_key = get_secret("ATOMICS_VLLM_API_KEY") or ""
 
     return settings

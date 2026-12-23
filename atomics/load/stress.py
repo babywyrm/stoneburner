@@ -252,7 +252,7 @@ async def run_stress(
     t0 = time.monotonic()
     peak_vram: float | None = None
 
-    async with httpx.AsyncClient() as client:
+    async with httpx.AsyncClient(follow_redirects=False) as client:
         for conc in concurrency_levels:
             vram = _get_vram_used_mb()
             if vram is not None:

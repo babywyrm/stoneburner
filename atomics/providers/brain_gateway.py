@@ -42,7 +42,7 @@ class BrainGatewayProvider(BaseProvider):
     ) -> None:
         self._url = url.rstrip("/")
         self._default_model = default_model
-        self._client = client or httpx.AsyncClient()
+        self._client = client or httpx.AsyncClient(follow_redirects=False)
 
     @property
     def name(self) -> str:

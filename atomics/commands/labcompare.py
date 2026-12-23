@@ -171,7 +171,7 @@ def labcompare(
         async def _ps() -> dict[str, object]:
             import httpx
 
-            async with httpx.AsyncClient(timeout=10.0) as client:
+            async with httpx.AsyncClient(timeout=10.0, follow_redirects=False) as client:
                 r = await client.get(f"{url}/api/ps")
                 r.raise_for_status()
                 return dict(r.json())

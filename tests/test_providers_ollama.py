@@ -29,6 +29,27 @@ def test_ollama_custom_host():
 
 
 @pytest.mark.asyncio
+async def test_ollama_default_client_disables_redirects(monkeypatch):
+    import httpx
+
+    seen: list[dict[str, object]] = []
+    real_client = httpx.AsyncClient
+
+    def _spy_client(*args: object, **kwargs: object) -> httpx.AsyncClient:
+        seen.append(kwargs)
+        return real_client(*args, **kwargs)  # type: ignore[arg-type]
+
+    monkeypatch.setattr("atomics.providers.ollama.httpx.AsyncClient", _spy_client)
+    provider = OllamaProvider(host="http://fake:11434")
+    try:
+        assert seen
+        assert seen[0].get("follow_redirects") is False
+        assert provider._client.follow_redirects is False
+    finally:
+        await provider.aclose()
+
+
+@pytest.mark.asyncio
 async def test_ollama_generate_success():
     mock_response = MagicMock()
     mock_response.status_code = 200

@@ -253,6 +253,34 @@ class TestRunSoak:
             assert result.verdict in ("STABLE", "DEGRADED", "UNSTABLE")
 
     @pytest.mark.asyncio
+    async def test_ollama_client_disables_redirects(self, monkeypatch):
+        import httpx
+
+        seen: list[dict[str, object]] = []
+        real_client = httpx.AsyncClient
+
+        def _spy_client(*args: object, **kwargs: object) -> httpx.AsyncClient:
+            seen.append(kwargs)
+            return real_client(*args, **kwargs)  # type: ignore[arg-type]
+
+        monkeypatch.setattr(httpx, "AsyncClient", _spy_client)
+        with (
+            patch("atomics.load.stress._get_vram_used_mb", return_value=None),
+            patch("atomics.load.stress._single_request", side_effect=_fake_single_request),
+        ):
+            from atomics.load.soak import run_soak
+
+            await run_soak(
+                host="http://localhost:11434",
+                model="test-model",
+                concurrency=1,
+                duration_seconds=0.2,
+                sample_interval=0.1,
+            )
+        assert seen
+        assert seen[0].get("follow_redirects") is False
+
+    @pytest.mark.asyncio
     async def test_samples_have_data(self):
         with (
             patch("atomics.load.stress._get_vram_used_mb", return_value=None),

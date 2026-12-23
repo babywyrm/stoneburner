@@ -68,6 +68,7 @@ class AtomicsApiClient:
             headers=headers,
             timeout=timeout,
             transport=transport,
+            follow_redirects=False,
         )
 
     @classmethod

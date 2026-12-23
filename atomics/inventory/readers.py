@@ -26,7 +26,7 @@ Reader = Callable[..., Awaitable[tuple[HostRecord, list[ModelRecord]]]]
 
 
 def new_client() -> httpx.AsyncClient:
-    return httpx.AsyncClient(timeout=_TIMEOUT)
+    return httpx.AsyncClient(timeout=_TIMEOUT, follow_redirects=False)
 
 
 def host_label(url: str) -> str:

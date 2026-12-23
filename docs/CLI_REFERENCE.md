@@ -265,7 +265,7 @@ runs such as a local model judged by a paid one.
 | `atomics export --suite adversarial` | Export adversarial results |
 | `atomics export --suite refusal` | Export refusal results (also `toolcall`, `codereview`, `tooluse`) |
 | `atomics export --suite all --format csv -o all.csv` | Export all suites as CSV |
-| `atomics secrets set ANTHROPIC_API_KEY` | Store a known key (also OPENAI, GROQ, TOGETHER, GEMINI). `--force` for others |
+| `atomics secrets set ANTHROPIC_API_KEY` | Store a known key (also OPENAI, GROQ, TOGETHER, GEMINI, ATOMICS_VLLM_API_KEY). `--force` for others |
 | `atomics login` | OAuth/OIDC login (browser or device code) |
 | `atomics logout` | Clear cached OAuth tokens |
 | `atomics whoami` | Show current auth mode and identity |

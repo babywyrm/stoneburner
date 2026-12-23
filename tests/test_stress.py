@@ -231,7 +231,13 @@ async def test_run_stress_e2e_with_mock(monkeypatch):
 
     import httpx
 
-    monkeypatch.setattr(httpx, "AsyncClient", lambda: mock_client)
+    seen: dict[str, object] = {}
+
+    def _client(**kwargs: object) -> AsyncMock:
+        seen.update(kwargs)
+        return mock_client
+
+    monkeypatch.setattr(httpx, "AsyncClient", _client)
 
     phase_log: list[int] = []
 
@@ -255,6 +261,7 @@ async def test_run_stress_e2e_with_mock(monkeypatch):
     assert result.total_requests > 0
     assert result.duration_seconds > 0
     assert phase_log == [1, 2, 4]
+    assert seen.get("follow_redirects") is False
 
 
 @pytest.mark.asyncio

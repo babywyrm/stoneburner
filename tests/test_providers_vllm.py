@@ -45,6 +45,27 @@ def test_vllm_default_timeout_is_generous():
 
 
 @pytest.mark.asyncio
+async def test_vllm_default_client_disables_redirects(monkeypatch):
+    import httpx
+
+    seen: list[dict[str, object]] = []
+    real_client = httpx.AsyncClient
+
+    def _spy_client(*args: object, **kwargs: object) -> httpx.AsyncClient:
+        seen.append(kwargs)
+        return real_client(*args, **kwargs)  # type: ignore[arg-type]
+
+    monkeypatch.setattr("atomics.providers.vllm.httpx.AsyncClient", _spy_client)
+    provider = VllmProvider(base_url="http://fake:8000/v1")
+    try:
+        assert seen
+        assert seen[0].get("follow_redirects") is False
+        assert provider._client.follow_redirects is False
+    finally:
+        await provider._client.aclose()
+
+
+@pytest.mark.asyncio
 async def test_vllm_generate_uses_configured_timeout():
     mock_response = MagicMock()
     mock_response.status_code = 200

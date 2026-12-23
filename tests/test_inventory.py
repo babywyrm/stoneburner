@@ -870,3 +870,22 @@ async def test_take_inventory_uses_the_control_file_vllm_key(monkeypatch):
     inventory = await take_inventory("vllm", ["http://gpu:8000/v1"])
     assert [model.name for model in inventory.models] == ["m"]
     assert seen["auth"] == "Bearer file-key"
+
+
+@pytest.mark.asyncio
+async def test_inventory_client_disables_redirects(monkeypatch):
+    seen: list[dict[str, object]] = []
+    real_client = httpx.AsyncClient
+
+    def _spy_client(*args: object, **kwargs: object) -> httpx.AsyncClient:
+        seen.append(kwargs)
+        return real_client(*args, **kwargs)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(readers.httpx, "AsyncClient", _spy_client)
+    client = readers.new_client()
+    try:
+        assert seen
+        assert seen[0].get("follow_redirects") is False
+        assert client.follow_redirects is False
+    finally:
+        await client.aclose()

@@ -573,6 +573,24 @@ def test_api_client_validates_base_url():
         AtomicsApiClient("http://user:pass@127.0.0.1:8000")
 
 
+def test_api_client_disables_redirects(monkeypatch):
+    seen: list[dict[str, object]] = []
+    real_client = httpx.Client
+
+    def _spy_client(*args: object, **kwargs: object) -> httpx.Client:
+        seen.append(kwargs)
+        return real_client(*args, **kwargs)  # type: ignore[arg-type]
+
+    monkeypatch.setattr("atomics.mcp.client.httpx.Client", _spy_client)
+    client = AtomicsApiClient("http://api.test", "test-key")
+    try:
+        assert seen
+        assert seen[0].get("follow_redirects") is False
+        assert client._client.follow_redirects is False
+    finally:
+        client.close()
+
+
 def test_distributed_client_methods_target_expected_endpoints():
     import json
 

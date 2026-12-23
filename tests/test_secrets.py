@@ -144,6 +144,36 @@ def test_known_keys_include_paid_cloud_providers():
     assert "GEMINI_API_KEY" in KNOWN_KEYS
 
 
+def test_known_keys_include_vllm_gateway_key():
+    from atomics.secrets import KNOWN_KEYS
+
+    assert "ATOMICS_VLLM_API_KEY" in KNOWN_KEYS
+
+
+def test_keychain_fills_vllm_api_key(monkeypatch, tmp_path):
+    monkeypatch.delenv("ATOMICS_VLLM_API_KEY", raising=False)
+    monkeypatch.chdir(tmp_path)
+    with patch(
+        "keyring.get_password",
+        side_effect=lambda _service, key: (
+            "kc-vllm-placeholder" if key == "ATOMICS_VLLM_API_KEY" else None
+        ),
+    ):
+        from atomics.config import load_settings
+
+        settings = load_settings()
+        assert settings.vllm_api_key == "kc-vllm-placeholder"
+
+
+def test_env_vllm_key_wins_over_keychain(monkeypatch):
+    monkeypatch.setenv("ATOMICS_VLLM_API_KEY", "from-env")
+    with patch("keyring.get_password", return_value="from-keychain"):
+        from atomics.config import load_settings
+
+        settings = load_settings()
+        assert settings.vllm_api_key == "from-env"
+
+
 def test_empty_when_neither_env_nor_keychain(monkeypatch):
     """Empty string when neither env nor keychain has the key."""
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)

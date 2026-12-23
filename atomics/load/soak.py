@@ -225,7 +225,7 @@ async def run_soak(
             if on_sample:
                 on_sample(sample)
 
-    async with httpx.AsyncClient(timeout=httpx.Timeout(120.0)) as client:
+    async with httpx.AsyncClient(timeout=httpx.Timeout(120.0), follow_redirects=False) as client:
         workers = [asyncio.create_task(_worker(client, i)) for i in range(concurrency)]
         sampler_task = asyncio.create_task(_sampler())
 

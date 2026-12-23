@@ -160,7 +160,7 @@ class OllamaProvider(BaseProvider):
         self._timeout = timeout
         self._context_tokens = context_tokens
         self._custom_client = client is not None
-        self._client = client or httpx.AsyncClient()
+        self._client = client or httpx.AsyncClient(follow_redirects=False)
 
     def _num_ctx(self) -> int:
         if self._context_tokens is None:
@@ -519,7 +519,7 @@ class OllamaProvider(BaseProvider):
             return None
         target = model or self._default_model
         try:
-            response = httpx.get(f"{self._host}/api/tags", timeout=3.0)
+            response = httpx.get(f"{self._host}/api/tags", timeout=3.0, follow_redirects=False)
             if response.status_code != 200:
                 return None
             return self._extract_model_digest(response.json(), target)

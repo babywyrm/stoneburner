@@ -34,6 +34,7 @@ KNOWN_KEYS = frozenset(
         "OLLAMA_API_KEY",
         "BEDROCK_ACCESS_KEY",
         "BEDROCK_SECRET_KEY",
+        "ATOMICS_VLLM_API_KEY",
     }
 )
 

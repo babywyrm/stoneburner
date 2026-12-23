@@ -122,6 +122,28 @@ def test_vllm_factory_uses_the_control_file_key_when_settings_are_empty(
     assert provider._api_key == "file-key"
 
 
+def test_vllm_factory_uses_the_keychain_when_settings_are_empty(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path,
+) -> None:
+    from unittest.mock import patch
+
+    from atomics.config import load_settings
+
+    monkeypatch.delenv("ATOMICS_VLLM_API_KEY", raising=False)
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr("atomics.inference.load_control_file", lambda path=None: None)
+    with patch(
+        "keyring.get_password",
+        side_effect=lambda _service, key: (
+            "kc-vllm-placeholder" if key == "ATOMICS_VLLM_API_KEY" else None
+        ),
+    ):
+        settings = load_settings()
+        provider = make_provider("vllm", None, None, settings)
+    assert provider._api_key == "kc-vllm-placeholder"
+
+
 def test_vllm_factory_settings_key_wins_over_the_control_file(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

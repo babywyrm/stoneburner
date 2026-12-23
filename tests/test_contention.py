@@ -126,6 +126,33 @@ class TestRunContention:
         assert len(result.contention_results) == 2
 
     @pytest.mark.asyncio
+    async def test_client_disables_redirects(self, monkeypatch):
+        import httpx
+
+        seen: list[dict[str, object]] = []
+        real_client = httpx.AsyncClient
+
+        def _spy_client(*args: object, **kwargs: object) -> httpx.AsyncClient:
+            seen.append(kwargs)
+            return real_client(*args, **kwargs)  # type: ignore[arg-type]
+
+        async def _fake_request(client, host, model, prompt, num_predict):
+            await asyncio.sleep(0.001)
+            return (50, 10, 200.0, 100.0)
+
+        monkeypatch.setattr(httpx, "AsyncClient", _spy_client)
+        with patch("atomics.load.stress._single_request", side_effect=_fake_request):
+            await run_contention(
+                host="http://fake:11434",
+                models=["alpha", "beta"],
+                concurrency=1,
+                phase_seconds=0.05,
+                num_predict=16,
+            )
+        assert seen
+        assert seen[0].get("follow_redirects") is False
+
+    @pytest.mark.asyncio
     async def test_contention_factor_computed(self):
         call_count: dict[str, int] = {}
 
