@@ -2,7 +2,17 @@
 
 ## Unreleased
 
-### Fixed
+## 0.34.2 (2026-12-23) — Keyed gateway auth and doctor hardening
+
+### Upgrade notes
+- A keyed OpenAI-compatible gateway (`--provider vllm`) now needs
+  `ATOMICS_VLLM_API_KEY`, or `INFERENCE_API_KEY` in a vllm `inference.env`.
+  The CLI previously sent `Bearer dummy`, and a gateway that required a
+  bearer rejected the request. Unkeyed local gateways are unchanged.
+  Store the key with `atomics secrets set ATOMICS_VLLM_API_KEY` if you
+  keep it in the OS keychain.
+
+### Security
 - `atomics doctor` no longer prints embedded credentials from
   `INFERENCE_URL` or `ATOMICS_OLLAMA_HOST`. An unusable URL is shown as
   `unusable`, and the suggested next command omits that host
@@ -14,6 +24,8 @@
 - HTTP clients that send a bearer, `X-API-Key`, or OAuth token material
   set `follow_redirects=False` explicitly, including provider, inventory,
   doctor, MCP, worker, OAuth, and load clients.
+
+### Fixed
 - `make_provider("vllm")` sends `ATOMICS_VLLM_API_KEY` when set
   (`atomics/providers/factory.py`). A keyed OpenAI-compatible gateway such
   as Strata rejected the hard-coded `dummy` bearer, so CLI health checks
