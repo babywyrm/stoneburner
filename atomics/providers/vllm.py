@@ -38,7 +38,7 @@ from atomics.providers.effort import apply_chat_effort, normalize_effort, qwen_t
 from atomics.providers.outcomes import capped_outcome
 from atomics.providers.toolcalls import append_unrequested_tool_calls
 
-_THINKING_MODEL_PREFIXES: tuple[str, ...] = ("qwen3", "deepseek-r1")
+_THINKING_MODEL_PREFIXES: tuple[str, ...] = ("qwen3", "qwen4", "deepseek-r1")
 
 
 def _model_leaf(model: str) -> str:
@@ -108,7 +108,7 @@ class VllmProvider(OpenAICompatibleTools, BaseProvider):
     context length; ``list_models`` keeps both. A plain vLLM listing has
     neither, and those keys stay absent.
 
-    Thinking mode for qwen3-family models is controlled via
+    Thinking mode for qwen3- and qwen4-family models is controlled via
     ``chat_template_kwargs.enable_thinking``. ``--effort`` is dual-written:
     top-level ``reasoning_effort`` for OpenAI-compat gateways, and
     ``chat_template_kwargs.reasoning_effort`` (low/medium/xhigh) for Qwen

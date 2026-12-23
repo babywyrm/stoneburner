@@ -46,6 +46,14 @@ major tag moved by the publish workflow.
   `100.0%` (`18/18`). Calls were not executed. The gateway required a
   bearer; listing and generate both used it. Host and key stay off the
   record.
+- **`qwen4` vLLM thinking bool (`2026-12-23`).** Live generate on the same
+  keyed gateway, model `qwen4-35b-a3b-balanced`, `temperature 0`.
+  `chat_template_kwargs.enable_thinking=false` returned `pong` with no
+  `reasoning_content` and `reasoning_tokens` `0`. `enable_thinking=true`
+  returned `pong` plus `reasoning_content` and `reasoning_tokens` `12`.
+  `--provider vllm` now sends that bool for `qwen4`. Effort mapping and
+  `thinking_budget` stay qwen3. Ollama `qwen4` stays off. Host and key
+  stay off the record.
 
 - **Reference judge (`gemma4:26b`).** A red/blue study on six local models
   (2026-09-23) put `granite4.2:8b`, `gemma4:26b`, and `qwen3.8:27b` in the same
@@ -204,8 +212,9 @@ major tag moved by the publish workflow.
 - **No line-count splits.** `admin.py` and `rag.py` stay over 500 lines; do not
   reopen module splits just to chase a line threshold.
 - **Thinking prefixes require live proof.** `laguna` and `ornith` prefixes are
-  in; new model families need a live generate before adding a prefix (level,
-  bool, or neither). Never key class or thinking off Ollama `details.family`.
+  in; `qwen4` is a vLLM bool after a live generate. New model families need a
+  live generate before adding a prefix (level, bool, or neither). Never key
+  class or thinking off Ollama `details.family`.
 - **README stays a storefront.** Badges, one-scroll pitch, and captured
   `doctor` / `toolcall` run (`<= 160` lines); operator recipes live in
   `QUICKSTART.md` and `docs/`.

@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Changed
+- `--provider vllm` sends `chat_template_kwargs.enable_thinking` for `qwen4`
+  ids (`atomics/providers/vllm.py`). A live generate honored the bool:
+  `enable_thinking=false` returned no `reasoning_content`; `true` did.
+  Effort mapping and `thinking_budget` stay on the qwen3 prefix. Ollama
+  `qwen4` stays off: that generate never started.
+
 ### Documentation
 - Record the local `atomics tooluse` fleet on Ollama `0.40.19`: the 16-model
   `toolcall` cohort, `--runs 3`, model-default temperature, `--no-save`.

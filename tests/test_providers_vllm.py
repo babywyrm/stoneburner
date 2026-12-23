@@ -209,6 +209,63 @@ async def test_vllm_thinking_off_for_qwen3():
 
 
 @pytest.mark.asyncio
+async def test_vllm_thinking_flag_sent_for_qwen4():
+    """Live Strata generate honored enable_thinking as a bool. qwen4 is not qwen3."""
+    mock_client = AsyncMock()
+    mock_client.post = AsyncMock(return_value=_mock_openai_response("ok"))
+
+    provider = VllmProvider(base_url="http://fake:8000/v1", client=mock_client)
+    await provider.generate("test", model="qwen4-35b-a3b-balanced", thinking=True)
+
+    body = mock_client.post.call_args[1]["json"]
+    assert body.get("chat_template_kwargs") == {"enable_thinking": True}
+
+
+@pytest.mark.asyncio
+async def test_vllm_thinking_off_for_qwen4():
+    mock_client = AsyncMock()
+    mock_client.post = AsyncMock(return_value=_mock_openai_response("ok"))
+
+    provider = VllmProvider(base_url="http://fake:8000/v1", client=mock_client)
+    await provider.generate("test", model="qwen4-35b-a3b-balanced", thinking=False)
+
+    body = mock_client.post.call_args[1]["json"]
+    assert body.get("chat_template_kwargs") == {"enable_thinking": False}
+
+
+@pytest.mark.asyncio
+async def test_vllm_qwen4_defaults_thinking_on():
+    mock_client = AsyncMock()
+    mock_client.post = AsyncMock(return_value=_mock_openai_response("ok"))
+
+    provider = VllmProvider(base_url="http://fake:8000/v1", client=mock_client)
+    await provider.generate("test", model="qwen4-35b-a3b-balanced")
+
+    body = mock_client.post.call_args[1]["json"]
+    assert body.get("chat_template_kwargs") == {"enable_thinking": True}
+
+
+@pytest.mark.asyncio
+async def test_vllm_qwen4_does_not_get_qwen3_template_keys():
+    """Bool only. Effort mapping and thinking_budget stay qwen3 until proved."""
+    mock_client = AsyncMock()
+    mock_client.post = AsyncMock(return_value=_mock_openai_response("ok"))
+
+    provider = VllmProvider(base_url="http://fake:8000/v1", client=mock_client)
+    await provider.generate(
+        "test",
+        model="qwen4-35b-a3b-balanced",
+        thinking=True,
+        effort="low",
+        thinking_budget=512,
+    )
+
+    body = mock_client.post.call_args[1]["json"]
+    assert body["chat_template_kwargs"] == {"enable_thinking": True}
+    assert "custom_params" not in body
+
+
+@pytest.mark.asyncio
 async def test_vllm_no_thinking_flag_for_non_thinking_model():
     mock_client = AsyncMock()
     mock_client.post = AsyncMock(return_value=_mock_openai_response("ok"))
