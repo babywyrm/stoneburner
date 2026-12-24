@@ -32,10 +32,10 @@ updates:
     commit-message:
       prefix: "chore(deps)"
     ignore:
-      # pyproject.toml caps mcp at >=2.2.0,<2.3; allow 2.2.x patch updates while
-      # holding 2.3+ until a dedicated MCP SDK pass.
+      # pyproject.toml caps mcp at >=2.4.1,<2.5; allow 2.4.x patch updates while
+      # holding 2.5+ until a dedicated MCP SDK pass.
       - dependency-name: "mcp"
-        versions: [">=2.3.0"]
+        versions: [">=2.5.0"]
       # 3.x taken in-tree. Ignore 4+ until a dedicated pass.
       - dependency-name: "openai"
         update-types: ["version-update:semver-major"]

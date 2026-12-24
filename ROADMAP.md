@@ -209,6 +209,8 @@ major tag moved by the publish workflow.
   which judges and `--temperature 0` rely on. Keep `anthropic>=1.0,<2`.
 - **Do not invent HTTP MCP.** `atomics mcp` stays a stdio proxy over a running
   `atomics server`; remote reach is `--api-url` on that API.
+- **MCP SDK 2.5 stays held.** The `[mcp]` extra is `mcp>=2.4.1,<2.5`. Cap
+  the next minor until a dedicated pass.
 - **No line-count splits.** `admin.py` and `rag.py` stay over 500 lines; do not
   reopen module splits just to chase a line threshold.
 - **Thinking prefixes require live proof.** `laguna` and `ornith` prefixes are

@@ -3,6 +3,9 @@
 ## Unreleased
 
 ### Changed
+- The `[mcp]` extra needs `mcp` 2.4.1 (was 2.2.0). 2.4 drops Python 3.10,
+  which this package already requires 3.11+. `atomics mcp` stays stdio.
+  Tool text is compact JSON; the tool contract is unchanged.
 - `--provider vllm` sends `chat_template_kwargs.enable_thinking` for `qwen4`
   ids (`atomics/providers/vllm.py`). A live generate honored the bool:
   `enable_thinking=false` returned no `reasoning_content`; `true` did.
