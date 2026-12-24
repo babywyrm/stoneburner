@@ -34,7 +34,7 @@ def test_resolve_safe_addresses_allows_loopback_and_lan_without_dns() -> None:
 
     assert resolve_safe_addresses("127.0.0.1", 11434, resolver=_no_dns) == ("127.0.0.1",)
     assert resolve_safe_addresses("::1", 11434, resolver=_no_dns) == ("::1",)
-    assert resolve_safe_addresses("192.168.1.10", 8000, resolver=_no_dns) == ("192.168.1.10",)
+    assert resolve_safe_addresses("10.0.0.10", 8000, resolver=_no_dns) == ("10.0.0.10",)
     assert called is False
 
 
