@@ -36,6 +36,7 @@ from atomics.providers.base import (
 from atomics.providers.effort import apply_chat_effort, normalize_effort
 from atomics.providers.outcomes import capped_outcome, strip_thinking_tags
 from atomics.providers.toolcalls import ToolStep, append_unrequested_tool_calls
+from atomics.validation import safe_async_httpx_transport
 
 
 def message_thinking_text(message: Mapping[str, Any]) -> str:
@@ -235,7 +236,9 @@ class HostedChatProvider(OpenAICompatibleTools, BaseProvider):
         self._api_key = api_key
         self._default_model = default_model
         self._timeout = timeout
-        self._client = client or httpx.AsyncClient(follow_redirects=False)
+        self._client = client or httpx.AsyncClient(
+            follow_redirects=False, transport=safe_async_httpx_transport()
+        )
 
     @property
     def name(self) -> str:

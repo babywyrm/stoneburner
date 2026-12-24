@@ -16,7 +16,7 @@ from dataclasses import dataclass, field
 import httpx
 
 from atomics.reporting.stats import percentile as _percentile
-from atomics.validation import validate_endpoint_url
+from atomics.validation import safe_async_httpx_transport, validate_endpoint_url
 
 
 @dataclass
@@ -125,7 +125,11 @@ async def run_contention(
     result = ContentionResult(host=host, models=list(models), phase_seconds=phase_seconds)
     t0 = time.monotonic()
 
-    async with httpx.AsyncClient(timeout=httpx.Timeout(300.0), follow_redirects=False) as client:
+    async with httpx.AsyncClient(
+        timeout=httpx.Timeout(300.0),
+        follow_redirects=False,
+        transport=safe_async_httpx_transport(),
+    ) as client:
         # Phase 1: solo baselines
         for model in models:
             solo = await _run_model_phase(

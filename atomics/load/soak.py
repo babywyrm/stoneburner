@@ -11,6 +11,7 @@ from dataclasses import dataclass, field
 from atomics.load.profiles import TargetProfile
 from atomics.providers.base import BaseProvider
 from atomics.reporting.stats import percentile as _percentile
+from atomics.validation import safe_async_httpx_transport
 
 
 def parse_duration(s: str) -> float:
@@ -225,7 +226,11 @@ async def run_soak(
             if on_sample:
                 on_sample(sample)
 
-    async with httpx.AsyncClient(timeout=httpx.Timeout(120.0), follow_redirects=False) as client:
+    async with httpx.AsyncClient(
+        timeout=httpx.Timeout(120.0),
+        follow_redirects=False,
+        transport=safe_async_httpx_transport(),
+    ) as client:
         workers = [asyncio.create_task(_worker(client, i)) for i in range(concurrency)]
         sampler_task = asyncio.create_task(_sampler())
 
@@ -501,7 +506,11 @@ async def run_soak_profile(
                 on_sample(sample)
 
     timeout = max(float(profile.http_timeout), 120.0) if profile.type == "http" else 300.0
-    async with httpx.AsyncClient(timeout=httpx.Timeout(timeout), follow_redirects=False) as client:
+    async with httpx.AsyncClient(
+        timeout=httpx.Timeout(timeout),
+        follow_redirects=False,
+        transport=safe_async_httpx_transport(),
+    ) as client:
         workers_list = [asyncio.create_task(_worker(client, i)) for i in range(concurrency)]
         sampler_task = asyncio.create_task(_sampler())
 

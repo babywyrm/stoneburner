@@ -18,7 +18,7 @@ from atomics.providers.base import BaseProvider
 from atomics.providers.llamacpp import LlamaCppProvider
 from atomics.providers.ollama import DEFAULT_NUM_CTX, OllamaProvider
 from atomics.providers.vllm import VllmProvider
-from atomics.validation import validate_endpoint_url
+from atomics.validation import safe_async_httpx_transport, validate_endpoint_url
 
 _TIMEOUT = 10.0
 
@@ -26,7 +26,9 @@ Reader = Callable[..., Awaitable[tuple[HostRecord, list[ModelRecord]]]]
 
 
 def new_client() -> httpx.AsyncClient:
-    return httpx.AsyncClient(timeout=_TIMEOUT, follow_redirects=False)
+    return httpx.AsyncClient(
+        timeout=_TIMEOUT, follow_redirects=False, transport=safe_async_httpx_transport()
+    )
 
 
 def host_label(url: str) -> str:

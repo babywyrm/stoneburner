@@ -129,7 +129,14 @@ class VllmProvider(OpenAICompatibleTools, BaseProvider):
         self._default_model = default_model
         self._api_key = api_key
         self._timeout = timeout
-        self._client = client or httpx.AsyncClient(follow_redirects=False)
+        if client is not None:
+            self._client = client
+        else:
+            from atomics.validation import safe_async_httpx_transport
+
+            self._client = httpx.AsyncClient(
+                follow_redirects=False, transport=safe_async_httpx_transport()
+            )
 
     @property
     def name(self) -> str:

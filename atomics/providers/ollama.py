@@ -160,7 +160,14 @@ class OllamaProvider(BaseProvider):
         self._timeout = timeout
         self._context_tokens = context_tokens
         self._custom_client = client is not None
-        self._client = client or httpx.AsyncClient(follow_redirects=False)
+        if client is not None:
+            self._client = client
+        else:
+            from atomics.validation import safe_async_httpx_transport
+
+            self._client = httpx.AsyncClient(
+                follow_redirects=False, transport=safe_async_httpx_transport()
+            )
 
     def _num_ctx(self) -> int:
         if self._context_tokens is None:

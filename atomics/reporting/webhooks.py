@@ -18,7 +18,11 @@ from urllib.parse import urlsplit
 import httpx
 
 from atomics.models import RunSummary
-from atomics.validation import is_metadata_or_link_local_endpoint, validate_endpoint_url
+from atomics.validation import (
+    is_metadata_or_link_local_endpoint,
+    safe_httpx_transport,
+    validate_endpoint_url,
+)
 
 logger = logging.getLogger("atomics.webhooks")
 
@@ -151,7 +155,7 @@ def send_webhook(
     else:
         payload = _build_generic_payload(summary, tier=tier, provider=provider, alert=alert)
 
-    http = client or httpx.Client(follow_redirects=False)
+    http = client or httpx.Client(follow_redirects=False, transport=safe_httpx_transport())
     try:
         resp = http.post(url, json=payload, timeout=timeout, follow_redirects=False)
         if resp.status_code < 300:

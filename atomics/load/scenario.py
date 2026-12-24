@@ -22,7 +22,7 @@ from atomics.load.scenario_models import (
 )
 from atomics.load.scenario_prompts import resolve_prompts
 from atomics.load.stress import _single_request
-from atomics.validation import validate_endpoint_url
+from atomics.validation import safe_async_httpx_transport, validate_endpoint_url
 
 if TYPE_CHECKING:
     from atomics.load.profiles import TargetProfile
@@ -138,7 +138,9 @@ async def run_scenario(
 
     scenario = ScenarioResult()
 
-    async with httpx.AsyncClient(follow_redirects=False) as client:
+    async with httpx.AsyncClient(
+        follow_redirects=False, transport=safe_async_httpx_transport()
+    ) as client:
         if not skip_baseline:
             for spec in specs:
                 lp = loaded_profiles.get(spec.name)

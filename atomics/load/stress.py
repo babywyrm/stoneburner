@@ -15,7 +15,7 @@ from atomics.load.profiles import TargetProfile
 from atomics.providers.base import BaseProvider
 from atomics.providers.ollama import DEFAULT_NUM_CTX
 from atomics.reporting.stats import percentile as _percentile
-from atomics.validation import validate_endpoint_url
+from atomics.validation import safe_async_httpx_transport, validate_endpoint_url
 
 STRESS_PROMPTS = [
     (
@@ -252,7 +252,9 @@ async def run_stress(
     t0 = time.monotonic()
     peak_vram: float | None = None
 
-    async with httpx.AsyncClient(follow_redirects=False) as client:
+    async with httpx.AsyncClient(
+        follow_redirects=False, transport=safe_async_httpx_transport()
+    ) as client:
         for conc in concurrency_levels:
             vram = _get_vram_used_mb()
             if vram is not None:
@@ -452,7 +454,11 @@ async def run_stress_profile(
     t0 = time.monotonic()
     timeout = max(float(profile.http_timeout), 120.0) if profile.type == "http" else 300.0
 
-    async with httpx.AsyncClient(timeout=httpx.Timeout(timeout), follow_redirects=False) as client:
+    async with httpx.AsyncClient(
+        timeout=httpx.Timeout(timeout),
+        follow_redirects=False,
+        transport=safe_async_httpx_transport(),
+    ) as client:
         conc = 1
         while conc <= max_concurrency:
             phase = await _run_phase_profile(client, profile, conc, phase_seconds)

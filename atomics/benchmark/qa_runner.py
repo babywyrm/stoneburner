@@ -286,7 +286,13 @@ async def run_qa_suite(
     suite = QASuiteResult(model=model, host=host)
     t0 = time.monotonic()
 
-    async with httpx.AsyncClient(timeout=httpx.Timeout(120.0), follow_redirects=False) as client:
+    from atomics.validation import safe_async_httpx_transport
+
+    async with httpx.AsyncClient(
+        timeout=httpx.Timeout(120.0),
+        follow_redirects=False,
+        transport=safe_async_httpx_transport(),
+    ) as client:
         for fixture in fixtures:
             try:
                 if profile is not None:

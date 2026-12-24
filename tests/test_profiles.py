@@ -88,7 +88,9 @@ class TestTargetProfile:
         prof = TargetProfile(name="t", type="http", http_url="http://localhost:5000/classify")
         provider = ProfileProvider(prof)
         try:
-            assert seen_kwargs == [{"follow_redirects": False}]
+            assert len(seen_kwargs) == 1
+            assert seen_kwargs[0]["follow_redirects"] is False
+            assert isinstance(seen_kwargs[0]["transport"], httpx.AsyncHTTPTransport)
             assert provider._client.follow_redirects is False
         finally:
             await provider.aclose()

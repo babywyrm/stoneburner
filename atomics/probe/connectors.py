@@ -59,6 +59,7 @@ async def _fetch_http(target: ProbeTarget, *, max_bytes: int) -> str:
 
     from atomics.validation import (
         is_metadata_or_link_local_endpoint,
+        safe_async_httpx_transport,
         sanitize_error,
         validate_endpoint_url,
     )
@@ -74,7 +75,10 @@ async def _fetch_http(target: ProbeTarget, *, max_bytes: int) -> str:
 
     try:
         async with httpx.AsyncClient(
-            headers=headers, timeout=15.0, follow_redirects=False
+            headers=headers,
+            timeout=15.0,
+            follow_redirects=False,
+            transport=safe_async_httpx_transport(),
         ) as client:
             if not inspect.iscoroutinefunction(client.stream):
                 async with client.stream("GET", url) as resp:

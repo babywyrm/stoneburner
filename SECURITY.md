@@ -198,7 +198,16 @@ or URL prefixes via `--allowed-host` / `--allowed-hosts` on `atomics server` and
 `provider` and `judge_provider` to the worker's configured backend). Target
 profile, QA, load (`stress`, `soak`, `scenario`), `probe`, webhook, provider,
 inventory, doctor, MCP, worker, and OAuth HTTP clients disable redirects
-(`follow_redirects=False`). Profile clients also allowlist `http.method`
+(`follow_redirects=False`). Webhooks, `probe` HTTP connectors, target profiles, QA and load runners
+(`qa`, `stress`, `soak`, `scenario`, `contention`), inventory readers, and
+configurable-host providers (`ollama`, `vllm`, `llamacpp`, `brain-gateway`,
+OpenAI-compatible HTTP providers)
+also use connect-time DNS resolution with IP pinning
+(`safe_httpx_transport` / `safe_async_httpx_transport` in
+`atomics/validation.py`): every resolved A/AAAA record is checked against the
+link-local, unspecified, and cloud-metadata block before TCP connect and the
+validated IP is passed directly to `connect_tcp`, blocking hostname-to-metadata
+SSRF and DNS rebinding while preserving TLS SNI and `Host` headers. Profile clients also allowlist `http.method`
 (`GET`, `POST`, `PUT`, `PATCH`, `DELETE`) and reject custom HTTP headers
 containing empty/colon names or control characters (`CWE-113`).
 

@@ -5,9 +5,14 @@ from __future__ import annotations
 import ipaddress
 import re
 import socket
-from collections.abc import Collection
+from collections.abc import Collection, Iterable, Sequence
 from dataclasses import dataclass
+from typing import TYPE_CHECKING, Protocol
 from urllib.parse import urlparse
+
+if TYPE_CHECKING:
+    import httpcore
+    import httpx
 
 
 def validate_endpoint_url(url: str, *, label: str = "URL") -> str:
@@ -156,13 +161,242 @@ def is_metadata_or_link_local_endpoint(url: str, *, label: str = "host") -> bool
     try:
         ip = ipaddress.ip_address(host)
     except ValueError:
-        # ponytail: literal-IP and known-name block only. A DNS hostname that
-        # resolves to an internal/metadata IP is not caught here. Resolving it
-        # would be TOCTOU-racy (rebinding) and would break the no-network
-        # contract this module relies on. Pin resolution at connect time via a
-        # custom transport if hostname-based SSRF ever enters the threat model.
+        # Pure/no-network URL check: catches literal IPs and known metadata
+        # names. Hostname-to-metadata SSRF and DNS rebinding are enforced at
+        # TCP connect time by `safe_httpx_transport` / `safe_async_httpx_transport`.
         return False
     return _is_blocked_ip(ip)
+
+
+class AddrInfoResolver(Protocol):
+    """Structural type for `socket.getaddrinfo`-compatible DNS resolvers."""
+
+    def __call__(
+        self,
+        host: str,
+        port: int,
+        *,
+        type: int = ...,
+    ) -> Sequence[tuple[object, ...]]: ...
+
+
+def _parse_ip_literal(raw_host: str) -> ipaddress.IPv4Address | ipaddress.IPv6Address | None:
+    cleaned = raw_host.strip("[]")
+    if "%" in cleaned:
+        addr_only, _, _ = cleaned.partition("%")
+        try:
+            return ipaddress.IPv6Address(addr_only)
+        except ValueError:
+            return None
+    try:
+        return ipaddress.ip_address(cleaned)
+    except ValueError:
+        try:
+            return ipaddress.IPv4Address(socket.inet_aton(cleaned))
+        except OSError:
+            return None
+
+
+def resolve_safe_addresses(
+    host: str,
+    port: int,
+    *,
+    resolver: AddrInfoResolver | None = None,
+) -> tuple[str, ...]:
+    """Resolve `host` once and reject any link-local, unspecified, or metadata IP.
+
+    Literal IPs are validated without calling DNS. For hostnames, every
+    returned A/AAAA record must be allowed; if any record resolves to a blocked
+    address, the entire connection is refused to defeat dual-record and DNS
+    rebinding attacks.
+    """
+    normalized = host.strip().strip("[]").lower().rstrip(".")
+    if not normalized:
+        raise ValueError("empty host")
+    if normalized in _METADATA_HOSTNAMES:
+        raise ValueError(f"blocked metadata hostname: {host}")
+
+    literal_ip = _parse_ip_literal(normalized)
+    if literal_ip is not None:
+        if _is_blocked_ip(literal_ip):
+            raise ValueError(f"blocked metadata or link-local address: {host}")
+        if isinstance(literal_ip, ipaddress.IPv6Address) and literal_ip.ipv4_mapped is not None:
+            return (str(literal_ip.ipv4_mapped),)
+        return (str(literal_ip),)
+
+    lookup = resolver if resolver is not None else socket.getaddrinfo
+    entries = lookup(normalized, port, type=socket.SOCK_STREAM)
+    safe_ips: list[str] = []
+    seen: set[str] = set()
+    for entry in entries:
+        if len(entry) < 5:
+            continue
+        sockaddr = entry[4]
+        if not isinstance(sockaddr, tuple) or not sockaddr or not isinstance(sockaddr[0], str):
+            continue
+        raw_ip = sockaddr[0]
+        parsed = _parse_ip_literal(raw_ip)
+        if parsed is None:
+            continue
+        if _is_blocked_ip(parsed):
+            raise ValueError(f"blocked metadata or link-local address resolved for {host}")
+        canonical = (
+            str(parsed.ipv4_mapped)
+            if isinstance(parsed, ipaddress.IPv6Address) and parsed.ipv4_mapped is not None
+            else str(parsed)
+        )
+        if canonical not in seen:
+            seen.add(canonical)
+            safe_ips.append(canonical)
+    if not safe_ips:
+        raise OSError(f"could not resolve host: {host}")
+    return tuple(safe_ips)
+
+
+def safe_httpx_transport(
+    *,
+    resolver: AddrInfoResolver | None = None,
+    backend: httpcore.NetworkBackend | None = None,
+) -> httpx.HTTPTransport:
+    """Build a sync httpx transport that pins DNS resolution and blocks metadata IPs."""
+    import httpcore
+    import httpx
+
+    transport = httpx.HTTPTransport()
+    pool = transport._pool
+    inner = backend if backend is not None else pool._network_backend
+
+    class _PinnedSyncBackend(httpcore.NetworkBackend):
+        def connect_tcp(
+            self,
+            host: str,
+            port: int,
+            timeout: float | None = None,
+            local_address: str | None = None,
+            socket_options: Iterable[
+                tuple[int, int, int]
+                | tuple[int, int, bytes | bytearray]
+                | tuple[int, int, None, int]
+            ]
+            | None = None,
+        ) -> httpcore.NetworkStream:
+            try:
+                addresses = resolve_safe_addresses(host, port, resolver=resolver)
+            except ValueError as exc:
+                raise httpcore.ConnectError(str(exc)) from exc
+            except OSError as exc:
+                raise httpcore.ConnectError(f"DNS resolution failed for {host}") from exc
+
+            last_exc: httpcore.ConnectError | httpcore.ConnectTimeout | None = None
+            for ip in addresses:
+                try:
+                    return inner.connect_tcp(
+                        host=ip,
+                        port=port,
+                        timeout=timeout,
+                        local_address=local_address,
+                        socket_options=socket_options,
+                    )
+                except (httpcore.ConnectError, httpcore.ConnectTimeout) as exc:
+                    last_exc = exc
+            assert last_exc is not None  # addresses is non-empty
+            raise last_exc
+
+        def connect_unix_socket(
+            self,
+            path: str,
+            timeout: float | None = None,
+            socket_options: Iterable[
+                tuple[int, int, int]
+                | tuple[int, int, bytes | bytearray]
+                | tuple[int, int, None, int]
+            ]
+            | None = None,
+        ) -> httpcore.NetworkStream:
+            return inner.connect_unix_socket(
+                path=path, timeout=timeout, socket_options=socket_options
+            )
+
+        def sleep(self, seconds: float) -> None:
+            inner.sleep(seconds)
+
+    pool._network_backend = _PinnedSyncBackend()
+    return transport
+
+
+def safe_async_httpx_transport(
+    *,
+    resolver: AddrInfoResolver | None = None,
+    backend: httpcore.AsyncNetworkBackend | None = None,
+) -> httpx.AsyncHTTPTransport:
+    """Build an async httpx transport that pins DNS resolution and blocks metadata IPs."""
+    import asyncio
+
+    import httpcore
+    import httpx
+
+    transport = httpx.AsyncHTTPTransport()
+    pool = transport._pool
+    inner = backend if backend is not None else pool._network_backend
+
+    class _PinnedAsyncBackend(httpcore.AsyncNetworkBackend):
+        async def connect_tcp(
+            self,
+            host: str,
+            port: int,
+            timeout: float | None = None,
+            local_address: str | None = None,
+            socket_options: Iterable[
+                tuple[int, int, int]
+                | tuple[int, int, bytes | bytearray]
+                | tuple[int, int, None, int]
+            ]
+            | None = None,
+        ) -> httpcore.AsyncNetworkStream:
+            try:
+                addresses = await asyncio.to_thread(
+                    resolve_safe_addresses, host, port, resolver=resolver
+                )
+            except ValueError as exc:
+                raise httpcore.ConnectError(str(exc)) from exc
+            except OSError as exc:
+                raise httpcore.ConnectError(f"DNS resolution failed for {host}") from exc
+
+            last_exc: httpcore.ConnectError | httpcore.ConnectTimeout | None = None
+            for ip in addresses:
+                try:
+                    return await inner.connect_tcp(
+                        host=ip,
+                        port=port,
+                        timeout=timeout,
+                        local_address=local_address,
+                        socket_options=socket_options,
+                    )
+                except (httpcore.ConnectError, httpcore.ConnectTimeout) as exc:
+                    last_exc = exc
+            assert last_exc is not None  # addresses is non-empty
+            raise last_exc
+
+        async def connect_unix_socket(
+            self,
+            path: str,
+            timeout: float | None = None,
+            socket_options: Iterable[
+                tuple[int, int, int]
+                | tuple[int, int, bytes | bytearray]
+                | tuple[int, int, None, int]
+            ]
+            | None = None,
+        ) -> httpcore.AsyncNetworkStream:
+            return await inner.connect_unix_socket(
+                path=path, timeout=timeout, socket_options=socket_options
+            )
+
+        async def sleep(self, seconds: float) -> None:
+            await inner.sleep(seconds)
+
+    pool._network_backend = _PinnedAsyncBackend()
+    return transport
 
 
 def parse_allowed_endpoint(url: str, *, label: str = "endpoint") -> AllowedEndpoint:

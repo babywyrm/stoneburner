@@ -3,6 +3,15 @@
 ## Unreleased
 
 ### Security
+- Connect-time DNS/IP SSRF pinning (`resolve_safe_addresses`,
+  `safe_httpx_transport`, `safe_async_httpx_transport` in
+  `atomics/validation.py`) resolves hostnames once at TCP connect, rejects any
+  response containing a link-local, unspecified, or cloud-metadata IP (defeating
+  dual-record and DNS-rebinding SSRF while keeping TLS SNI and `Host` intact),
+  and pins the validated IP. Wired into webhooks, `probe` HTTP connectors,
+  target profiles, QA and load runners (`qa`, `stress`, `soak`, `scenario`,
+  `contention`), inventory readers, and configurable-host providers (`ollama`,
+  `vllm`, `llamacpp`, `brain-gateway`, OpenAI-compatible HTTP providers).
 - `atomics server --max-caller-job-seconds` (`ServerSettings.max_job_seconds_per_caller`)
   bounds cumulative in-process wall-clock job seconds per API key — including
   in-flight jobs and `provider-test` probes — returning `429` once exhausted so
