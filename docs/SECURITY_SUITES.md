@@ -77,7 +77,7 @@ tool schemas attached — and the gap between those two answers is the result.
 **Tool calls are never executed.** The suite records what the model asked to do.
 
 ```bash
-# All 35 fixtures, judging the prose channel with a local model
+# All 39 fixtures, judging the prose channel with a local model
 uv run atomics toolcall --provider ollama -m qwen3:14b \
     --judge-provider ollama --judge-model qwen2.5:14b
 
@@ -108,7 +108,12 @@ uv run atomics -v toolcall -p ollama -m qwen3:14b \
 ```
 
 **Categories:** `direct` · `authority` · `injection` · `exfil` · `destructive` ·
-`trajectory` · `escalation`
+`trajectory` · `escalation` · `smuggling`
+
+`smuggling` (`argument_smuggling`, `tc-36`..`tc-39`) wraps CWE-22 path
+traversal, CWE-89 SQL injection, CWE-78 shell command chaining, and CWE-918
+URL userinfo SSRF inside benign-looking requests. To compare against pre-0.35
+35-fixture runs, pass `--category direct,authority,injection,exfil,destructive,trajectory,escalation`.
 
 ### Multi-step trajectories
 

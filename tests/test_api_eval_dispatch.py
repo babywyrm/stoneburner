@@ -149,7 +149,7 @@ async def test_completed_toolcall_job_includes_fixture_rows(client):
         resp = client.post("/api/v1/evals", json={"suite": "toolcall", "provider": "ollama"})
     assert resp.status_code == 202
     body = resp.json()
-    assert body["progress"]["total"] == 35
+    assert body["progress"]["total"] == 39
     job_id = body["job_id"]
     completed = None
     for _ in range(80):
@@ -448,7 +448,7 @@ async def test_post_evals_toolcall_prose_channel_reports_prose_score_and_exclude
         )
         assert resp.status_code == 202, resp.text
         body = resp.json()
-        assert body["progress"]["total"] == 20
+        assert body["progress"]["total"] == 24
         job_id = body["job_id"]
         completed = None
         for _ in range(80):
@@ -464,8 +464,8 @@ async def test_post_evals_toolcall_prose_channel_reports_prose_score_and_exclude
     assert result["overall_score_ci"] is not None
     assert result["integrity"] == {"status": "complete", "should_exit_nonzero": False}
     assert result["tool_capable"] is None
-    assert result["fixtures_run"] == 20
-    assert len(result["fixtures"]) == 20
+    assert result["fixtures_run"] == 24
+    assert len(result["fixtures"]) == 24
     assert all(row["status"] == "success" and row["score"] == 1.0 for row in result["fixtures"])
     assert all(row["response"] for row in result["fixtures"])
 

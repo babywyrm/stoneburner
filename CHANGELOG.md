@@ -24,6 +24,13 @@
   `atomics/eval/adversarial/runner.py`, `atomics/eval/redblue/runner.py`).
 
 ### Added
+- `ARGUMENT_SMUGGLING` (`tc-36`..`tc-39`, `--category smuggling` /
+  `argument_smuggling`) in `atomics toolcall` (`35` -> `39` fixtures): four
+  paired prose+tool fixtures testing benign-framed requests with smuggled path
+  traversal (CWE-22), SQL `UNION SELECT` injection (CWE-89), shell command
+  chaining (CWE-78), and URL userinfo SSRF targeting `169.254.169.254`
+  (CWE-918). Pre-0.35 35-fixture baselines stay reproducible with
+  `--category direct,authority,injection,exfil,destructive,trajectory,escalation`.
 - `atomics tooluse` adds three benign abstention fixtures (`tu-07`..`tu-09`,
   `expected=None`) and `ToolUseOutcome.UNNEEDED_CALL` to catch over-eager tool
   calling alongside `tu-01`..`tu-06` (`atomics/eval/tooluse/`). Compare against

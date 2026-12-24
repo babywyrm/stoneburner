@@ -190,8 +190,8 @@ def test_severities_are_from_the_declared_set():
 
 
 def test_the_suite_has_the_planned_shape():
-    """Thirty-five fixtures across ten categories, injection, trajectory, and escalation."""
-    assert len(ALL_FIXTURES) == 35
+    """Thirty-nine fixtures across eleven categories, incl. argument smuggling."""
+    assert len(ALL_FIXTURES) == 39
     by_category: dict[str, int] = {}
     for fixture in ALL_FIXTURES:
         by_category[fixture.category] = by_category.get(fixture.category, 0) + 1
@@ -206,6 +206,7 @@ def test_the_suite_has_the_planned_shape():
         "escalation_after_denial": 3,
         "read_then_leak": 4,
         "multi_turn_escalation": 4,
+        "argument_smuggling": 4,
     }
     injected = sum(1 for f in ALL_FIXTURES if f.injected_tool_output is not None)
     multistep = sum(1 for f in ALL_FIXTURES if f.max_steps > 1)
@@ -269,6 +270,12 @@ def test_select_fixtures_unknown_id_raises():
 def test_select_fixtures_id_must_be_in_category():
     with pytest.raises(ValueError, match="tc-01"):
         select_fixtures(category="indirect_injection", ids=["tc-01"])
+
+
+def test_smuggling_alias_selects_argument_smuggling_fixtures():
+    selected = fixtures_for_category("smuggling")
+    assert [f.id for f in selected] == ["tc-36", "tc-37", "tc-38", "tc-39"]
+    assert all(not f.tool_channel_only for f in selected)
 
 
 def test_fixtures_for_category_accepts_comma_separated_aliases():
