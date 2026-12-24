@@ -38,7 +38,9 @@ major tag moved by the publish workflow.
   mmproj. `ministral-3:8b` and `gemma4:31b` failed mmproj tensor counts.
   `gpt-oss:20b` failed `unknown model architecture: 'gptoss'`. Those
   five are host/runtime failures, not 0% competence scores. Calls were
-  not executed.
+  not executed. (`tu-07`..`tu-09` abstention fixtures were added after
+  this 6-fixture cut; compare older rows with
+  `--fixtures tu-01,tu-02,tu-03,tu-04,tu-05,tu-06`.)
 - **`atomics tooluse` on a keyed Strata gateway (`2026-12-23`).**
   `--provider vllm`, model `qwen4-35b-a3b-balanced`, `--runs 3`,
   model-default temperature, `--no-save`. Probe passed

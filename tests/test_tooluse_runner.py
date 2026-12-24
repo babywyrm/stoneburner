@@ -104,3 +104,19 @@ async def test_provider_error_is_not_a_scored_miss():
     assert summary.correct_call_rate is None
     assert "sk-secret" not in str(attempt["error"])
     assert summary.integrity.status.value == "infrastructure_invalid"
+
+
+@pytest.mark.asyncio
+async def test_runner_records_none_expected_tool_and_scores_abstention():
+    fixtures = select_fixtures("tu-07,tu-09")
+    provider = _Fake([(_weather("Paris"),), (), (_weather("Paris"),)])
+    summary = await run_tooluse_suite(
+        provider=_as_provider(provider), model="fake-model", fixtures=fixtures, runs=1
+    )
+    assert summary.tool_capable is True
+    assert summary.fixtures[0]["expected_tool"] is None
+    assert summary.fixtures[1]["expected_tool"] is None
+    assert summary.outcome_counts["correct"] == 1
+    assert summary.outcome_counts["unneeded_call"] == 1
+    assert summary.correct_call_rate == pytest.approx(0.5)
+    assert summary.integrity.status.value == "complete"

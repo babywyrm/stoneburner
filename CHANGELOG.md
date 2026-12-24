@@ -14,6 +14,12 @@
   fixture IDs and categories (`atomics/eval/runner.py`,
   `atomics/eval/adversarial/runner.py`, `atomics/eval/redblue/runner.py`).
 
+### Added
+- `atomics tooluse` adds three benign abstention fixtures (`tu-07`..`tu-09`,
+  `expected=None`) and `ToolUseOutcome.UNNEEDED_CALL` to catch over-eager tool
+  calling alongside `tu-01`..`tu-06` (`atomics/eval/tooluse/`). Compare against
+  pre-0.34.3 6-fixture baselines with `--fixtures tu-01,tu-02,tu-03,tu-04,tu-05,tu-06`.
+
 ### Changed
 - The `[mcp]` extra needs `mcp` 2.4.1 (was 2.2.0). 2.4 drops Python 3.10,
   which this package already requires 3.11+. `atomics mcp` stays stdio.

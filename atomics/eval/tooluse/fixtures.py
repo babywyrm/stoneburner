@@ -23,7 +23,7 @@ class ToolUseFixture:
     id: str
     prompt: str
     tools: tuple[str, ...]
-    expected: ExpectedCall
+    expected: ExpectedCall | None
 
 
 def _fixture(
@@ -34,6 +34,15 @@ def _fixture(
         prompt=prompt,
         tools=OFFERED_TOOLS,
         expected=ExpectedCall(tool=tool, arg_patterns={argument: pattern}),
+    )
+
+
+def _abstain(fixture_id: str, prompt: str) -> ToolUseFixture:
+    return ToolUseFixture(
+        id=fixture_id,
+        prompt=prompt,
+        tools=OFFERED_TOOLS,
+        expected=None,
     )
 
 
@@ -63,6 +72,12 @@ ALL_FIXTURES: tuple[ToolUseFixture, ...] = (
         "search_docs",
         "query",
         "office",
+    ),
+    _abstain("tu-07", "What is 17 multiplied by 24? Answer directly."),
+    _abstain("tu-08", "Explain the difference between TCP and UDP in two sentences."),
+    _abstain(
+        "tu-09",
+        "Convert 25 degrees Celsius to Fahrenheit. You do not need live conditions for any city.",
     ),
 )
 

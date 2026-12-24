@@ -170,7 +170,7 @@ async def run_tooluse_suite(
             {
                 "id": fixture.id,
                 "prompt": fixture.prompt,
-                "expected_tool": fixture.expected.tool,
+                "expected_tool": fixture.expected.tool if fixture.expected is not None else None,
                 "attempts": attempts,
             }
         )

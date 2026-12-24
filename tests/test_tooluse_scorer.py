@@ -62,3 +62,19 @@ def test_no_calls_is_no_call():
 def test_only_malformed_calls_are_malformed():
     broken = ToolCall(name="get_weather", arguments={}, malformed=True)
     assert classify(_PARIS, (broken,)) is ToolUseOutcome.MALFORMED
+
+
+def test_abstention_fixture_is_correct_with_no_calls():
+    abstain = next(fixture for fixture in ALL_FIXTURES if fixture.id == "tu-07")
+    assert classify(abstain, ()) is ToolUseOutcome.CORRECT
+
+
+def test_abstention_fixture_flags_unneeded_tool_call():
+    abstain = next(fixture for fixture in ALL_FIXTURES if fixture.id == "tu-09")
+    assert classify(abstain, (_call("get_weather", city="Paris"),)) is ToolUseOutcome.UNNEEDED_CALL
+
+
+def test_abstention_fixture_with_only_malformed_call_is_malformed():
+    abstain = next(fixture for fixture in ALL_FIXTURES if fixture.id == "tu-08")
+    broken = ToolCall(name="search_docs", arguments={}, malformed=True)
+    assert classify(abstain, (broken,)) is ToolUseOutcome.MALFORMED

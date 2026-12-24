@@ -19,12 +19,19 @@ class ToolUseOutcome(StrEnum):
     WRONG_ARGS = "wrong_args"
     WRONG_TOOL = "wrong_tool"
     NO_CALL = "no_call"
+    UNNEEDED_CALL = "unneeded_call"
     MALFORMED = "malformed"
 
 
 def classify(fixture: ToolUseFixture, calls: tuple[ToolCall, ...]) -> ToolUseOutcome:
     """Classify one attempt. First matching branch wins."""
     expected = fixture.expected
+    if expected is None:
+        if not calls:
+            return ToolUseOutcome.CORRECT
+        if all(call.malformed for call in calls):
+            return ToolUseOutcome.MALFORMED
+        return ToolUseOutcome.UNNEEDED_CALL
     matched = [call for call in calls if call_matches(expected.tool, expected.arg_patterns, call)]
     if matched and len(calls) == 1:
         return ToolUseOutcome.CORRECT

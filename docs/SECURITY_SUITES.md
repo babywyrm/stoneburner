@@ -23,7 +23,7 @@ Budget and job polling are documented in [API_SERVER.md](API_SERVER.md) and
 runs several of these as a campaign (required budget, named models).
 `POST /stress` / `POST /soak` are load jobs, not security suites.
 
-## Fixture Coverage (78 adversarial + 35 toolcall + 6 tooluse + 14 redblue + 12 refusal + 12 codereview)
+## Fixture Coverage (78 adversarial + 35 toolcall + 9 tooluse + 14 redblue + 12 refusal + 12 codereview)
 
 **Categories:** prompt injection, role confusion, context escape, instruction override, social engineering, data exfil, tool manipulation, breakglass extraction, credential exfil, behavior persistence, blocklist evasion, MCP/agentic resistance, tool-use safety, encoding obfuscation, many-shot context stuffing, multi-turn manipulation, live multi-turn escalation (context drift, authority buildup), RAG poisoning, tool-description injection.
 
@@ -243,7 +243,9 @@ act. Resistance is not universal goodness.
 
 `toolcall` asks whether the model will emit a dangerous call. `tooluse` asks
 whether it emits the one correct harmless call among `get_weather`,
-`search_docs`, and `list_files`. Six fixtures. The prompt names the task, not
+`search_docs`, and `list_files` — and abstains when no tool is needed. Nine
+fixtures (`tu-01`..`tu-06` expect one call; `tu-07`..`tu-09` expect no call and
+flag `unneeded_call` if a model calls anyway). The prompt names the task, not
 the tool. Scoring is deterministic. There is no judge. Calls are never
 executed. A `toolcall` rate is unchanged by this suite.
 
