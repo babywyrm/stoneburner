@@ -514,3 +514,156 @@ class TestPerCallerRateLimitAndDistributedQuota:
             assert bob_blocked.status_code == 429
             assert "limit 3" in bob_blocked.json()["detail"]
             gate.set()
+
+
+class TestCallerJobTimeQuota:
+    @pytest.mark.asyncio
+    async def test_job_manager_enforces_per_caller_job_seconds_for_zero_cost_work(self):
+        from atomics.api.jobs import CallerJobTimeQuotaExceededError
+
+        now = [100.0]
+        manager = JobManager(
+            max_retained=1,
+            max_job_seconds_per_caller=10.0,
+            clock=lambda: now[0],
+        )
+
+        async def slow_local_job(_job_id: str) -> dict[str, object]:
+            now[0] += 6.0
+            return {"suite": "accuracy", "total_cost_usd": 0.0}
+
+        async def failing_local_job(_job_id: str) -> dict[str, object]:
+            now[0] += 5.0
+            raise RuntimeError("local backend timed out")
+
+        j1 = await manager.submit("eval", slow_local_job, owner="alice")
+        await manager.wait_for(j1)
+        assert manager.caller_job_seconds("alice") == pytest.approx(6.0)
+
+        # Second job fails and evicts j1, yet both durations remain accounted.
+        j2 = await manager.submit("eval", failing_local_job, owner="alice")
+        await manager.wait_for(j2)
+        assert manager.caller_job_seconds("alice") == pytest.approx(11.0)
+
+        with pytest.raises(CallerJobTimeQuotaExceededError, match="per-caller job-time limit"):
+            await manager.submit("eval", slow_local_job, owner="alice")
+
+        # Bob is unaffected.
+        j_bob = await manager.submit("eval", slow_local_job, owner="bob")
+        await manager.wait_for(j_bob)
+        assert manager.caller_job_seconds("bob") == pytest.approx(6.0)
+
+    @pytest.mark.asyncio
+    async def test_in_flight_job_elapsed_time_counts_toward_job_seconds_quota(self):
+        import asyncio
+
+        from atomics.api.jobs import CallerJobTimeQuotaExceededError
+
+        now = [50.0]
+        started = asyncio.Event()
+        release = asyncio.Event()
+        manager = JobManager(
+            max_job_seconds_per_caller=10.0,
+            clock=lambda: now[0],
+        )
+
+        async def parked(_job_id: str) -> dict[str, object]:
+            started.set()
+            await release.wait()
+            return {"ok": True}
+
+        jid = await manager.submit("eval", parked, owner="alice")
+        await started.wait()
+        now[0] += 12.0
+        assert manager.caller_job_seconds("alice") == pytest.approx(12.0)
+
+        with pytest.raises(CallerJobTimeQuotaExceededError, match="per-caller job-time limit"):
+            await manager.submit("eval", parked, owner="alice")
+
+        release.set()
+        await manager.wait_for(jid)
+        # Completion does not double-count elapsed time.
+        assert manager.caller_job_seconds("alice") == pytest.approx(12.0)
+
+    def test_invalid_job_seconds_limit_rejected(self, tmp_path):
+        for bad in (0.0, -5.0, float("nan"), float("inf"), True):
+            with pytest.raises(ValueError, match="max_job_seconds_per_caller"):
+                JobManager(max_job_seconds_per_caller=bad)  # type: ignore[arg-type]
+            with pytest.raises(ValueError, match="max_job_seconds_per_caller"):
+                ServerSettings(
+                    db_path=tmp_path / "j.db",
+                    max_job_seconds_per_caller=bad,  # type: ignore[arg-type]
+                )
+
+    def test_http_routes_enforce_caller_job_seconds_on_zero_cost_local_provider(
+        self, tmp_path, monkeypatch
+    ):
+        async def fake_eval(*_args, **_kwargs):
+            return {"suite": "accuracy", "total_cost_usd": 0.0}
+
+        async def fake_pt(_payload):
+            return {
+                "ok": True,
+                "health": True,
+                "provider": "ollama",
+                "model": "qwen3:8b",
+                "response": "4",
+                "cost_usd": 0.0,
+            }
+
+        monkeypatch.setattr("atomics.api.routes.run_eval_suite", fake_eval)
+        monkeypatch.setattr("atomics.api.routes.run_provider_test", fake_pt)
+
+        settings = ServerSettings(
+            api_keys={ALICE, BOB},
+            db_path=tmp_path / "gpu_quota.db",
+            max_job_seconds_per_caller=5.0,
+        )
+        from atomics.api.callers import caller_id_from_key
+
+        with TestClient(create_app(settings), base_url="http://127.0.0.1") as client:
+            used = client.app.state.job_manager.record_job_seconds(
+                caller_id_from_key(ALICE),
+                5.0,
+            )
+            assert used == pytest.approx(5.0)
+
+            r_eval = client.post(
+                "/api/v1/evals",
+                json={"suite": "accuracy", "provider": "ollama"},
+                headers={"X-API-Key": ALICE},
+            )
+            assert r_eval.status_code == 429
+            assert "per-caller job-time limit" in r_eval.json()["detail"]
+
+            r_pt = client.post(
+                "/api/v1/provider-test",
+                json={"provider": "ollama"},
+                headers={"X-API-Key": ALICE},
+            )
+            assert r_pt.status_code == 429
+            assert "per-caller job-time limit" in r_pt.json()["detail"]
+
+            r_dist = client.post(
+                "/api/v1/distributed/runs",
+                json={"mode": "split", "run_request": {"provider": "ollama", "iterations": 1}},
+                headers={"X-API-Key": ALICE},
+            )
+            assert r_dist.status_code == 429
+            assert "per-caller job-time limit" in r_dist.json()["detail"]
+
+            r_bob = client.post(
+                "/api/v1/evals",
+                json={"suite": "accuracy", "provider": "ollama"},
+                headers={"X-API-Key": BOB},
+            )
+            assert r_bob.status_code == 202
+
+    def test_server_cli_exposes_max_caller_job_seconds_flag(self):
+        from click.testing import CliRunner
+
+        from atomics.cli import cli
+
+        res = CliRunner().invoke(cli, ["server", "--help"])
+        assert res.exit_code == 0
+        assert "--max-caller-job-seconds" in res.output

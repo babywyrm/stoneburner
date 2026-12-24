@@ -288,6 +288,7 @@ runs such as a local model judged by a paid one.
 | `atomics server --max-retained-jobs N` | Maximum finished jobs retained for polling (default: 256) |
 | `atomics server --max-active-jobs-per-caller N` | Maximum concurrent active jobs per API key (default: 4) |
 | `atomics server --max-caller-spend-usd USD` | Optional cumulative USD spend ceiling per API key across runs (SQLite-persisted) |
+| `atomics server --max-caller-job-seconds SEC` | Optional cumulative wall-clock job-seconds ceiling per API key (in-process; bounds local zero-dollar GPU backends) |
 | `atomics server --max-caller-rpm N` | Optional sliding-window requests-per-minute ceiling per API key (`429` + `Retry-After`) |
 | `atomics server --max-request-bytes BYTES` | Maximum HTTP request body size in bytes before returning `413` (default: 4194304) |
 | `atomics server --allowed-host URL` | Restrict caller-supplied outbound `host` / `judge_host` targets to approved HTTP(S) origins or URL prefixes (repeatable; alias `--allowed-hosts`) |

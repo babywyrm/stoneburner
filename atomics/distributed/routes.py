@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 
 from atomics.api.config import DisallowedHostError
 from atomics.api.dependencies import require_auth, require_worker_auth
-from atomics.api.jobs import CallerSpendQuotaExceededError, JobManager
+from atomics.api.jobs import CallerQuotaExceededError, JobManager
 from atomics.distributed.coordinator import AssignmentRejectedError, Coordinator
 from atomics.distributed.models import (
     AssignmentStatus,
@@ -401,8 +401,8 @@ async def start_distributed_run(
         )
     if isinstance(job_manager, JobManager):
         try:
-            job_manager.check_caller_spend(caller)
-        except CallerSpendQuotaExceededError as exc:
+            job_manager.check_caller_quotas(caller)
+        except CallerQuotaExceededError as exc:
             raise HTTPException(
                 status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail=str(exc)
             ) from exc

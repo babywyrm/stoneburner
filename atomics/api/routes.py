@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import time
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
@@ -476,10 +477,14 @@ async def provider_test(
     """Health-check a provider and generate a fixed 2+2 probe. Spends tokens."""
     _check_provider_hosts(request, payload.provider, payload.host)
     try:
-        job_manager.check_caller_spend(caller)
+        job_manager.check_caller_quotas(caller)
     except TooManyActiveJobsError as exc:
         raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail=str(exc)) from exc
-    body = await run_provider_test(payload)
+    started = time.monotonic()
+    try:
+        body = await run_provider_test(payload)
+    finally:
+        job_manager.record_job_seconds(caller, time.monotonic() - started)
     job_manager.record_spend(caller, float(body.get("cost_usd") or 0.0))
     return ProviderTestResponse(**body)
 

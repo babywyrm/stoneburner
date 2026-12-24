@@ -341,10 +341,12 @@ Two limits worth stating plainly:
   eviction and rejects further submissions or `provider-test` probes from that
   key with `429` once the ceiling is reached.
 - A dollar ceiling only binds where calls cost money. Local providers (Ollama,
-  vLLM, llama.cpp) report `$0.00`, so `budget_usd` never trips for them. The
-  guard's request-rate and hourly-token limits still apply, but if your threat
-  model is "someone pins the GPU on a local endpoint", the spend ceiling is not
-  the control that stops it.
+  vLLM, llama.cpp) report `$0.00`, so `budget_usd` and `--max-caller-spend-usd`
+  never trip for them. To cap one key's share of a shared local GPU, pass
+  `--max-caller-job-seconds` (or set `ServerSettings.max_job_seconds_per_caller`),
+  which tracks cumulative in-process wall-clock job seconds per caller (including
+  in-flight jobs and `provider-test` probes) and rejects further submissions from
+  that key with `429` once the ceiling is reached.
 
 ## Generated code execution (codegen suite)
 

@@ -45,6 +45,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         max_retained=settings.max_retained_jobs,
         max_active_per_caller=settings.max_active_jobs_per_caller,
         max_spend_usd_per_caller=settings.max_spend_usd_per_caller,
+        max_job_seconds_per_caller=settings.max_job_seconds_per_caller,
         db_path=settings.db_path,
         extra_active_counts=lambda owner: (
             coordinator.active_job_count(),

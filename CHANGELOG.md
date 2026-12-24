@@ -3,6 +3,12 @@
 ## Unreleased
 
 ### Security
+- `atomics server --max-caller-job-seconds` (`ServerSettings.max_job_seconds_per_caller`)
+  bounds cumulative in-process wall-clock job seconds per API key — including
+  in-flight jobs and `provider-test` probes — returning `429` once exhausted so
+  a shared key cannot pin a `$0.00` local GPU backend (`atomics/api/jobs.py`,
+  `atomics/api/config.py`, `atomics/api/routes.py`,
+  `atomics/distributed/routes.py`, `atomics/commands/api.py`).
 - Eval runners (`eval`, `adversarial`, `redblue`) no longer log raw prompt
   prefixes at `INFO`; prompt prefixes move to `DEBUG` while `INFO` keeps
   fixture IDs and categories (`atomics/eval/runner.py`,

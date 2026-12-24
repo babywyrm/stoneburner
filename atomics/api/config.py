@@ -65,6 +65,10 @@ class ServerSettings:
     # Optional cumulative dollar ceiling per caller across runs in this server
     # process. None leaves per-run budgets as the only spend bound.
     max_spend_usd_per_caller: float | None = None
+    # Optional cumulative wall-clock job-seconds ceiling per caller across
+    # runs in this server process. Bounds local zero-dollar providers (Ollama,
+    # vLLM, llama.cpp) where dollar spend ceilings never trip.
+    max_job_seconds_per_caller: float | None = None
     # Maximum raw HTTP request body bytes accepted before returning 413. Sized
     # above TaskResultSubmission's 2M-char result_json ceiling with JSON overhead.
     max_request_body_bytes: int = DEFAULT_MAX_REQUEST_BODY_BYTES
@@ -104,6 +108,15 @@ class ServerSettings:
         ):
             raise ValueError(
                 f"max_spend_usd_per_caller must be positive, got {self.max_spend_usd_per_caller}"
+            )
+        if self.max_job_seconds_per_caller is not None and (
+            isinstance(self.max_job_seconds_per_caller, bool)
+            or not math.isfinite(self.max_job_seconds_per_caller)
+            or self.max_job_seconds_per_caller <= 0
+        ):
+            raise ValueError(
+                "max_job_seconds_per_caller must be positive, got "
+                f"{self.max_job_seconds_per_caller}"
             )
         if (
             isinstance(self.max_request_body_bytes, bool)

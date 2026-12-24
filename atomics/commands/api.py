@@ -80,6 +80,13 @@ from rich.markup import escape
     help="Optional cumulative USD spend ceiling per API key across runs.",
 )
 @click.option(
+    "--max-caller-job-seconds",
+    default=None,
+    type=float,
+    help="Optional cumulative wall-clock job-seconds ceiling per API key "
+    "(bounds local zero-dollar providers such as Ollama/vLLM).",
+)
+@click.option(
     "--max-request-bytes",
     default=4 * 1024 * 1024,
     show_default=True,
@@ -120,6 +127,7 @@ def server(
     max_retained_jobs: int,
     max_active_jobs_per_caller: int,
     max_caller_spend_usd: float | None,
+    max_caller_job_seconds: float | None,
     max_request_bytes: int,
     max_caller_rpm: int | None,
     allowed_hosts: tuple[str, ...],
@@ -162,6 +170,7 @@ def server(
             max_retained_jobs=max_retained_jobs,
             max_active_jobs_per_caller=max_active_jobs_per_caller,
             max_spend_usd_per_caller=max_caller_spend_usd,
+            max_job_seconds_per_caller=max_caller_job_seconds,
             max_request_body_bytes=max_request_bytes,
             max_requests_per_minute_per_caller=max_caller_rpm,
             allowed_hosts=allowed_set,

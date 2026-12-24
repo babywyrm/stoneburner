@@ -49,6 +49,7 @@ class Job:
     request: dict[str, Any] | None = None
     # Live counters (eval fixtures, sweep cells, stress phases, soak samples).
     progress: dict[str, Any] | None = None
+    _started_mono: float | None = field(default=None, repr=False)
     _task: asyncio.Task[None] | None = field(default=None, repr=False)
 
 
@@ -66,6 +67,10 @@ class CallerQuotaExceededError(TooManyActiveJobsError):
 
 class CallerSpendQuotaExceededError(CallerQuotaExceededError):
     """One caller has exhausted their cumulative dollar ceiling across jobs."""
+
+
+class CallerJobTimeQuotaExceededError(CallerQuotaExceededError):
+    """One caller has exhausted their cumulative wall-clock job-seconds ceiling."""
 
 
 def _finite_nonneg(value: object) -> float:
@@ -119,8 +124,10 @@ class JobManager:
         max_retained: int = DEFAULT_MAX_RETAINED,
         max_active_per_caller: int = DEFAULT_MAX_ACTIVE_PER_CALLER,
         max_spend_usd_per_caller: float | None = None,
+        max_job_seconds_per_caller: float | None = None,
         db_path: Path | None = None,
         extra_active_counts: Callable[[str], tuple[int, int]] | None = None,
+        clock: Callable[[], float] = time.monotonic,
     ) -> None:
         if max_active < 1:
             raise ValueError(f"max_active must be positive, got {max_active}")
@@ -136,13 +143,27 @@ class JobManager:
             raise ValueError(
                 f"max_spend_usd_per_caller must be positive, got {max_spend_usd_per_caller}"
             )
+        if max_job_seconds_per_caller is not None and (
+            isinstance(max_job_seconds_per_caller, bool)
+            or not math.isfinite(max_job_seconds_per_caller)
+            or max_job_seconds_per_caller <= 0
+        ):
+            raise ValueError(
+                f"max_job_seconds_per_caller must be positive, got {max_job_seconds_per_caller}"
+            )
         self.jobs: dict[str, Job] = {}
         self.max_active = max_active
         self.max_retained = max_retained
         self.max_active_per_caller = max_active_per_caller
         self.max_spend_usd_per_caller = max_spend_usd_per_caller
+        self.max_job_seconds_per_caller = max_job_seconds_per_caller
         self._extra_active_counts = extra_active_counts
+        self._clock = clock
         self._caller_spend: dict[str, float] = {}
+        # ponytail: per-caller job-seconds is in-process only (resets on server
+        # restart, no schema bump). Move into SQLite alongside caller_spend if
+        # multi-restart local-GPU accounting is ever needed.
+        self._caller_job_seconds: dict[str, float] = {}
         self._repo: MetricsRepository | None = (
             MetricsRepository(db_path) if db_path is not None else None
         )
@@ -200,6 +221,42 @@ class JobManager:
                 f"(per-caller spend limit ${self.max_spend_usd_per_caller:.2f})"
             )
 
+    def caller_job_seconds(self, owner: str) -> float:
+        """Cumulative wall-clock job seconds used by `owner`, including in-flight jobs."""
+        total = self._caller_job_seconds.get(owner, 0.0)
+        now = self._clock()
+        for job in self.jobs.values():
+            if (
+                job.owner == owner
+                and job.status is JobStatus.RUNNING
+                and job._started_mono is not None
+            ):
+                total += max(0.0, now - job._started_mono)
+        return round(total, 3)
+
+    def record_job_seconds(self, owner: str, seconds: float) -> float:
+        """Record positive finite wall-clock seconds against `owner` and return their total."""
+        dur = _finite_nonneg(seconds)
+        if dur > 0.0:
+            self._caller_job_seconds[owner] = self._caller_job_seconds.get(owner, 0.0) + dur
+        return self.caller_job_seconds(owner)
+
+    def check_caller_job_time(self, owner: str) -> None:
+        """Raise CallerJobTimeQuotaExceededError when `owner` has reached their job-time cap."""
+        if self.max_job_seconds_per_caller is None:
+            return
+        used = self.caller_job_seconds(owner)
+        if used >= self.max_job_seconds_per_caller:
+            raise CallerJobTimeQuotaExceededError(
+                f"caller has used {used:.1f}s of job time "
+                f"(per-caller job-time limit {self.max_job_seconds_per_caller:.1f}s)"
+            )
+
+    def check_caller_quotas(self, owner: str) -> None:
+        """Check cumulative per-caller spend and wall-clock job-time ceilings."""
+        self.check_caller_spend(owner)
+        self.check_caller_job_time(owner)
+
     async def submit(
         self,
         kind: str,
@@ -225,7 +282,7 @@ class JobManager:
                 f"caller already has {held} jobs running "
                 f"(per-caller limit {self.max_active_per_caller})"
             )
-        self.check_caller_spend(owner)
+        self.check_caller_quotas(owner)
         job_id = uuid.uuid4().hex
         job = Job(
             job_id=job_id,
@@ -273,6 +330,7 @@ class JobManager:
     ) -> None:
         job.status = JobStatus.RUNNING
         job.started_at = time.time()
+        job._started_mono = self._clock()
         caught_exc: BaseException | None = None
         try:
             job.result = await work(job.job_id)
@@ -289,6 +347,14 @@ class JobManager:
             job.error = {"type": exc.__class__.__name__, "message": sanitize_error(exc)}
             job.status = JobStatus.FAILED
         finally:
+            elapsed = (
+                max(0.0, self._clock() - job._started_mono)
+                if job._started_mono is not None
+                else 0.0
+            )
+            job._started_mono = None
+            if elapsed > 0.0:
+                self.record_job_seconds(job.owner, elapsed)
             cost = _result_cost_usd(job.result)
             if cost <= 0.0 and caught_exc is not None:
                 cost = _finite_nonneg(getattr(caught_exc, "spent_usd", 0.0))
