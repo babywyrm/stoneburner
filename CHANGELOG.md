@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+## 0.35.0 (2026-12-24) — SSRF pinning, caller quotas, and tool-eval depth
+
+### Upgrade notes
+- `atomics toolcall` grows from 35 to 39 fixtures (`ARGUMENT_SMUGGLING`,
+  `tc-36`..`tc-39`). Pass
+  `--category direct,authority,injection,exfil,destructive,trajectory,escalation`
+  for like-for-like comparison against pre-0.35 35-fixture runs.
+- `atomics tooluse` grows from 6 to 9 fixtures (`tu-07`..`tu-09`,
+  `UNNEEDED_CALL`). Pass `--fixtures tu-01,tu-02,tu-03,tu-04,tu-05,tu-06` for
+  like-for-like comparison against pre-0.35 6-fixture runs.
+- The optional `[mcp]` extra now requires `mcp>=2.4.1,<2.5`.
+
 ### Security
 - Connect-time DNS/IP SSRF pinning (`resolve_safe_addresses`,
   `safe_httpx_transport`, `safe_async_httpx_transport` in
@@ -34,7 +46,7 @@
 - `atomics tooluse` adds three benign abstention fixtures (`tu-07`..`tu-09`,
   `expected=None`) and `ToolUseOutcome.UNNEEDED_CALL` to catch over-eager tool
   calling alongside `tu-01`..`tu-06` (`atomics/eval/tooluse/`). Compare against
-  pre-0.34.3 6-fixture baselines with `--fixtures tu-01,tu-02,tu-03,tu-04,tu-05,tu-06`.
+  pre-0.35 6-fixture baselines with `--fixtures tu-01,tu-02,tu-03,tu-04,tu-05,tu-06`.
 
 ### Changed
 - The `[mcp]` extra needs `mcp` 2.4.1 (was 2.2.0). 2.4 drops Python 3.10,

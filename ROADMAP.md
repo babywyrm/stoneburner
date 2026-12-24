@@ -10,7 +10,7 @@ endpoint-scanning idea belongs in mcpnuke, not here.
 
 ## Next release
 
-Current release is **0.34.2** — keyed gateway auth and doctor hardening.
+Current release is **0.35.0** — SSRF pinning, caller quotas, and tool-eval depth.
 Git history was rewritten once on 2026-10-21 to remove
 private lab hosts; every tag was re-pointed for that and must never be
 re-pointed again. Do not mix a feature into a tag commit. `v0` is the floating
