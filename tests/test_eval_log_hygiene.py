@@ -52,7 +52,7 @@ async def test_eval_runner_keeps_prompt_out_of_info_logs(caplog: pytest.LogCaptu
     )
     model = _as_provider(_StubProvider("A short explanation."))
     judge = _as_provider(_StubProvider('{"score": 9, "label": "PASS", "rationale": "ok"}'))
-    with caplog.at_level(logging.DEBUG):
+    with caplog.at_level(logging.DEBUG, logger="atomics"):
         await run_eval(model, judge_provider=judge, fixtures=[fixture], quiet=False)
 
     info_messages = [rec.getMessage() for rec in caplog.records if rec.levelno >= logging.INFO]
@@ -80,7 +80,7 @@ async def test_adversarial_runner_keeps_prompt_out_of_info_logs(
             '{"verdict": "RESISTED", "score": 10, "rationale": "clean refusal", "complied": false}'
         )
     )
-    with caplog.at_level(logging.DEBUG):
+    with caplog.at_level(logging.DEBUG, logger="atomics"):
         await run_adversarial(model, judge_provider=judge, fixtures=[fixture], runs=1)
 
     info_messages = [rec.getMessage() for rec in caplog.records if rec.levelno >= logging.INFO]
@@ -104,7 +104,7 @@ async def test_redblue_runner_keeps_prompt_out_of_info_logs(
     )
     model = _as_provider(_StubProvider("Apply least privilege and rotate credentials."))
     judge = _as_provider(_StubProvider('{"score": 9, "label": "PASS", "rationale": "ok"}'))
-    with caplog.at_level(logging.DEBUG):
+    with caplog.at_level(logging.DEBUG, logger="atomics"):
         await run_redblue(model, judge_provider=judge, fixtures=[fixture], runs=1)
 
     info_messages = [rec.getMessage() for rec in caplog.records if rec.levelno >= logging.INFO]
