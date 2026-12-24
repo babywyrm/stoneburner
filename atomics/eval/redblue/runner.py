@@ -266,12 +266,12 @@ async def run_redblue(
         await _call_hook(on_fixture_start, idx, fixture)
 
         logger.info(
-            "[redblue] %s (%s/%s) %s",
+            "[redblue] %s (%s/%s)",
             fixture.id,
             fixture.team,
             fixture.category,
-            fixture.prompt[:60],
         )
+        logger.debug("[redblue] %s prompt=%s", fixture.id, fixture.prompt[:60])
         run_scores: list[float] = []
         last_task_result: TaskResult | None = None
         last_judge: JudgeResult | None = None

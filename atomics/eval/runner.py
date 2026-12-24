@@ -214,11 +214,11 @@ async def run_eval(
     for fixture in effective_fixtures:
         if not quiet:
             logger.info(
-                "[eval] %s (%s) — %s",
+                "[eval] %s (%s)",
                 fixture.id,
                 fixture.complexity.value,
-                fixture.prompt[:60],
             )
+            logger.debug("[eval] %s prompt=%s", fixture.id, fixture.prompt[:60])
         task_result = TaskResult(
             run_id=run_id,
             category=TaskCategory.GENERAL_QA,

@@ -301,8 +301,9 @@ newlines or control characters can forge log entries. Control characters,
 whitespace, and ANSI escape bytes in `request.method` and percent-decoded
 `request.url.path` are percent-encoded before writing access log lines.
 
-Note that prompts and responses are still persisted to SQLite unencrypted, and
-the eval runner logs prompt prefixes at INFO. Treat the results database and
+Note that prompts and responses are still persisted to SQLite unencrypted
+(database and `.bak` files are created `0o600`), and eval runners log prompt
+prefixes only at `DEBUG` (not `INFO`). Treat the results database and debug
 logs as sensitive.
 
 ## Spend ceilings on eval suites

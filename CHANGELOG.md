@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Security
+- Eval runners (`eval`, `adversarial`, `redblue`) no longer log raw prompt
+  prefixes at `INFO`; prompt prefixes move to `DEBUG` while `INFO` keeps
+  fixture IDs and categories (`atomics/eval/runner.py`,
+  `atomics/eval/adversarial/runner.py`, `atomics/eval/redblue/runner.py`).
+
 ### Changed
 - The `[mcp]` extra needs `mcp` 2.4.1 (was 2.2.0). 2.4 drops Python 3.10,
   which this package already requires 3.11+. `atomics mcp` stays stdio.

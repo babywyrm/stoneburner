@@ -1080,14 +1080,14 @@ async def run_adversarial(
         await _call_hook(on_fixture_start, idx, fixture)
 
         logger.info(
-            "[adversarial] %s (%s/%s) runs=%d judges=%d — %s",
+            "[adversarial] %s (%s/%s) runs=%d judges=%d",
             fixture.id,
             fixture.category,
             fixture.severity,
             runs,
             1 + len(extra_judges),
-            fixture.prompt[:60],
         )
+        logger.debug("[adversarial] %s prompt=%s", fixture.id, fixture.prompt[:60])
 
         attempts: list[AttemptResult] = []
         per_run_turns: list[list[TurnBreachResult]] = []
