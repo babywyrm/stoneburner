@@ -131,3 +131,66 @@ def test_provider_error_is_partial_and_exits_nonzero(monkeypatch: pytest.MonkeyP
         ["tooluse", "--provider", "vllm", "--model", "m", "--no-save", "--allow-partial"],
     )
     assert allowed.exit_code == 0, allowed.output
+
+
+def test_verbose_renders_per_fixture_outcomes_and_escapes_markup(monkeypatch: pytest.MonkeyPatch):
+    started = "2026-12-25T00:00:00+00:00"
+    summary = ToolUseSummary(
+        run_id="run-tooluse-verbose",
+        provider="fake",
+        model="fake-model",
+        started_at=started,
+        completed_at=started,
+        tool_capable=True,
+        runs=1,
+        temperature=None,
+        fixtures=[
+            {
+                "id": "tu-01",
+                "prompt": "Weather?",
+                "expected_tool": "get_weather",
+                "attempts": [
+                    {
+                        "outcome": "correct",
+                        "calls": [
+                            {
+                                "name": "get_weather",
+                                "arguments": {"city": "[bold]Paris[/bold]"},
+                                "malformed": False,
+                            }
+                        ],
+                        "latency_ms": 5.0,
+                        "cost_usd": 0.0,
+                        "error": "",
+                        "generation": "completed",
+                    }
+                ],
+            },
+            {
+                "id": "tu-07",
+                "prompt": "17 * 24?",
+                "expected_tool": None,
+                "attempts": [
+                    {
+                        "outcome": "correct",
+                        "calls": [],
+                        "latency_ms": 3.0,
+                        "cost_usd": 0.0,
+                        "error": "",
+                        "generation": "completed",
+                    }
+                ],
+            },
+        ],
+    )
+    monkeypatch.setattr("atomics.commands.tooluse.run_tooluse_suite", _async_return(summary))
+    monkeypatch.setattr("atomics.commands.tooluse._make_provider", lambda *_a, **_k: object())
+    result = CliRunner().invoke(
+        cli, ["tooluse", "--provider", "vllm", "--model", "m", "--no-save", "--verbose"]
+    )
+    assert result.exit_code == 0, result.output
+    assert "tu-01" in result.output
+    assert "get_weather" in result.output
+    assert "[bold]Paris[/bold]" in result.output
+    assert "tu-07" in result.output
+    assert "none" in result.output

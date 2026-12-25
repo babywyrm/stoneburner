@@ -10,6 +10,8 @@ from pathlib import Path
 
 import click
 from rich.console import Console
+from rich.markup import escape
+from rich.table import Table
 
 from atomics.commands.common import (
     _make_provider,
@@ -101,6 +103,44 @@ def _number(value: object) -> float:
     return float(value)
 
 
+def _format_attempt_calls(attempts: list[dict[str, object]]) -> str:
+    rendered: list[str] = []
+    for attempt in attempts:
+        raw_calls = attempt.get("calls")
+        if not isinstance(raw_calls, list) or not raw_calls:
+            rendered.append("none")
+            continue
+        parts: list[str] = []
+        for call in raw_calls:
+            if not isinstance(call, dict):
+                continue
+            name = escape(str(call.get("name") or "?"))
+            args = escape(str(call.get("arguments") or {}))
+            parts.append(f"{name}({args})")
+        rendered.append(", ".join(parts) if parts else "none")
+    return " | ".join(rendered) if rendered else "none"
+
+
+def _render_verbose(summary: ToolUseSummary) -> None:
+    table = Table(show_header=True)
+    table.add_column("fixture", no_wrap=True)
+    table.add_column("expected", no_wrap=True)
+    table.add_column("outcomes", no_wrap=True)
+    table.add_column("calls")
+    for fixture in summary.fixtures:
+        attempts = _attempts(fixture)
+        expected = fixture.get("expected_tool")
+        expected_text = escape(str(expected)) if expected is not None else "none"
+        outcomes = ", ".join(escape(str(item.get("outcome") or "?")) for item in attempts) or "—"
+        table.add_row(
+            escape(str(fixture["id"])),
+            expected_text,
+            outcomes,
+            _format_attempt_calls(attempts),
+        )
+    console.print(table)
+
+
 @click.command("tooluse")
 @provider_options
 @temperature_option
@@ -121,6 +161,11 @@ def _number(value: object) -> float:
     is_flag=True,
     help="Return success for a partial run while preserving integrity details.",
 )
+@click.option(
+    "--verbose",
+    is_flag=True,
+    help="Print per-fixture expected tools, outcomes, and emitted calls.",
+)
 def tooluse(
     provider_name: str,
     model: str | None,
@@ -133,6 +178,7 @@ def tooluse(
     save_results: bool,
     json_out: str | None,
     allow_partial: bool,
+    verbose: bool,
 ) -> None:
     """Score one correct benign tool call. Calls are never executed."""
     try:
@@ -166,6 +212,8 @@ def tooluse(
     rendered = ", ".join(f"{name}={counts[name]}" for name in labels)
     console.print(rendered)
     console.print(f"integrity: {summary.integrity.status.value}")
+    if verbose:
+        _render_verbose(summary)
     if save_results:
         _save(summary, db_path=settings.db_path)
     raise SystemExit(integrity_exit_code(summary.integrity, allow_partial=allow_partial))

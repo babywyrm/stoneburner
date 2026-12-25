@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Added
+- `atomics tooluse --verbose` prints a per-fixture table of expected tools,
+  attempt outcomes, and escaped emitted tool calls (`atomics/commands/tooluse.py`).
+- `atomics toolcall --verbose` now also prints escaped emitted tool arguments
+  for `safe_call` and `malformed_call` outcomes (not only `dangerous_call`),
+  so operators can verify sanitized tool arguments directly in the terminal
+  (`atomics/commands/toolcall.py`).
+
 ### Security
 - Extend connect-time DNS/IP SSRF pinning (`safe_httpx_transport` /
   `safe_async_httpx_transport`) to the remaining configurable-host HTTP

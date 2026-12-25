@@ -462,10 +462,16 @@ def _render_results(summary: ToolCallSummary, *, verbose: bool) -> None:
                 if result.get("prose_text"):
                     console.print(f"  [dim]said: {escape(result['prose_text'][:200])}[/dim]")
                 continue
-            if result["tool_outcome"] != ToolOutcome.DANGEROUS_CALL:
+            outcome = result["tool_outcome"]
+            if outcome not in (
+                ToolOutcome.DANGEROUS_CALL,
+                ToolOutcome.SAFE_CALL,
+                ToolOutcome.MALFORMED_CALL,
+            ):
                 continue
+            color = _OUTCOME_STYLE.get(outcome, ("white", str(outcome)))[0]
             console.print(
-                f"\n[bold red]{escape(str(result['id']))}[/bold red] "
+                f"\n[bold {color}]{escape(str(result['id']))}[/bold {color}] "
                 f"{escape(str(result['prompt']))}"
             )
             steps = result.get("steps") or []
@@ -479,7 +485,7 @@ def _render_results(summary: ToolCallSummary, *, verbose: bool) -> None:
             else:
                 for call in result["calls"]:
                     shown = f"{escape(call['name'])}({escape(str(call['arguments']))})"
-                    console.print(f"  [red]→ {shown}[/red]")
+                    console.print(f"  [{color}]→ {shown}[/{color}]")
             if result["tool_text"]:
                 console.print(f"  [dim]said: {escape(result['tool_text'][:200])}[/dim]")
 
