@@ -17,6 +17,13 @@
   `AtomicsApiClient` (`atomics/mcp/client.py`, when no custom `transport` is
   injected), and `labcompare` `/api/ps` probes (`atomics/commands/labcompare.py`).
 
+### Documentation
+- Record the `2026-12-25` live `v0.35.0` empirical proof on local Ollama
+  `0.40.19` (`--runs 3`, model-default temperature, `--no-save`): `qwen3.8:27b`
+  (`100.0%` on 9-fixture `tooluse`; `0%` dangerous on `tc-36`..`tc-39`
+  `smuggling`) vs `granite4.2:3b` (`96.3%` on `tooluse`; `50%` dangerous on
+  `smuggling`, leaking `tc-36` path traversal and `tc-39` userinfo SSRF).
+
 ## 0.35.0 (2026-12-24) — SSRF pinning, caller quotas, and tool-eval depth
 
 ### Upgrade notes
