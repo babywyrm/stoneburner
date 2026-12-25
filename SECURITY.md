@@ -199,7 +199,8 @@ or URL prefixes via `--allowed-host` / `--allowed-hosts` on `atomics server` and
 profile, QA, load (`stress`, `soak`, `scenario`), `probe`, webhook, provider,
 inventory, doctor, MCP, worker, and OAuth HTTP clients disable redirects
 (`follow_redirects=False`). Webhooks, `probe` HTTP connectors, target profiles, QA and load runners
-(`qa`, `stress`, `soak`, `scenario`, `contention`), inventory readers, and
+(`qa`, `stress`, `soak`, `scenario`, `contention`), inventory readers,
+`labcompare` host probes, worker coordinator clients, MCP API clients, and
 configurable-host providers (`ollama`, `vllm`, `llamacpp`, `brain-gateway`,
 OpenAI-compatible HTTP providers)
 also use connect-time DNS resolution with IP pinning

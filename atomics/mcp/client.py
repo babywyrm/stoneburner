@@ -23,7 +23,7 @@ from urllib.parse import quote
 
 import httpx
 
-from atomics.validation import sanitize_error, validate_endpoint_url
+from atomics.validation import safe_httpx_transport, sanitize_error, validate_endpoint_url
 
 DEFAULT_API_URL = "http://127.0.0.1:8000"
 API_URL_ENV = "ATOMICS_API_URL"
@@ -67,7 +67,7 @@ class AtomicsApiClient:
             base_url=self.base_url,
             headers=headers,
             timeout=timeout,
-            transport=transport,
+            transport=transport if transport is not None else safe_httpx_transport(),
             follow_redirects=False,
         )
 

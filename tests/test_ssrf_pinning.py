@@ -190,3 +190,24 @@ def test_sync_transport_works_against_real_loopback_server() -> None:
     finally:
         server.shutdown()
         server.server_close()
+
+
+def test_worker_client_and_mcp_client_wire_pinned_transports() -> None:
+    from atomics.distributed.worker_client import WorkerClient
+    from atomics.mcp.client import AtomicsApiClient
+
+    worker = WorkerClient(
+        coordinator_url="http://127.0.0.1:8000",
+        api_key="test-key",
+        endpoint="http://127.0.0.1:11434",
+    )
+    assert type(worker._client._transport._pool._network_backend).__name__ == "_PinnedAsyncBackend"
+
+    mcp_client = AtomicsApiClient("http://127.0.0.1:8000", api_key="test-key")
+    try:
+        assert (
+            type(mcp_client._client._transport._pool._network_backend).__name__
+            == "_PinnedSyncBackend"
+        )
+    finally:
+        mcp_client.close()

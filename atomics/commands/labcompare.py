@@ -171,7 +171,13 @@ def labcompare(
         async def _ps() -> dict[str, object]:
             import httpx
 
-            async with httpx.AsyncClient(timeout=10.0, follow_redirects=False) as client:
+            from atomics.validation import safe_async_httpx_transport
+
+            async with httpx.AsyncClient(
+                timeout=10.0,
+                follow_redirects=False,
+                transport=safe_async_httpx_transport(),
+            ) as client:
                 r = await client.get(f"{url}/api/ps")
                 r.raise_for_status()
                 return dict(r.json())

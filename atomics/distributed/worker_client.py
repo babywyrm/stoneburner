@@ -17,7 +17,7 @@ from atomics.distributed.worker_runner import (
     execute_assignment,
     execute_full_run,
 )
-from atomics.validation import sanitize_error, validate_endpoint_url
+from atomics.validation import safe_async_httpx_transport, sanitize_error, validate_endpoint_url
 
 logger = logging.getLogger("atomics.distributed.worker_client")
 
@@ -68,6 +68,7 @@ class WorkerClient:
             headers={"X-API-Key": api_key},
             timeout=httpx.Timeout(30.0),
             follow_redirects=False,
+            transport=safe_async_httpx_transport(),
         )
 
     async def register(self) -> None:

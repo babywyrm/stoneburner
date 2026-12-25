@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Security
+- Extend connect-time DNS/IP SSRF pinning (`safe_httpx_transport` /
+  `safe_async_httpx_transport`) to the remaining configurable-host HTTP
+  clients: `WorkerClient` (`atomics/distributed/worker_client.py`),
+  `AtomicsApiClient` (`atomics/mcp/client.py`, when no custom `transport` is
+  injected), and `labcompare` `/api/ps` probes (`atomics/commands/labcompare.py`).
+
 ## 0.35.0 (2026-12-24) — SSRF pinning, caller quotas, and tool-eval depth
 
 ### Upgrade notes
