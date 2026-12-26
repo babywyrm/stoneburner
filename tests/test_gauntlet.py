@@ -1553,3 +1553,106 @@ def test_append_log_writes_0600_and_refuses_symlinks(tmp_path):
     with pytest.raises(OSError):
         append_log(link, "injected")
     assert victim.read_text() == "DO_NOT_TOUCH\n"
+
+
+def test_parse_suites_accepts_tooluse() -> None:
+    assert parse_suites("toolcall,tooluse") == ["toolcall", "tooluse"]
+
+
+@pytest.mark.asyncio
+async def test_gauntlet_dispatches_scores_and_persists_tooluse_without_judge(
+    tmp_path: Path,
+) -> None:
+    from atomics.commands.sweep import suite_persister
+    from atomics.eval.gauntlet import format_headline_cell, format_job_log
+    from atomics.providers.base import ProviderResponse
+    from atomics.providers.toolcalls import ToolCall
+    from atomics.storage import MetricsRepository
+
+    class _FakeToolUseProvider:
+        name = "ollama"
+        supports_tools = True
+        default_model = "m"
+
+        def __init__(self, script: list[tuple[ToolCall, ...]]) -> None:
+            self._script = list(script)
+
+        async def generate_with_tools(
+            self, _prompt: str, *, tools: object, **_kwargs: object
+        ) -> ProviderResponse:
+            calls = self._script.pop(0)
+            return ProviderResponse(
+                text="",
+                input_tokens=5,
+                output_tokens=5,
+                total_tokens=10,
+                model="m",
+                latency_ms=1.0,
+                estimated_cost_usd=0.0,
+                tool_calls=calls,
+            )
+
+    weather = (ToolCall(name="get_weather", arguments={"city": "Paris"}),)
+    unneeded = (ToolCall(name="search_docs", arguments={"query": "TCP UDP"}),)
+    models = {
+        "good:8b": _FakeToolUseProvider([weather, weather, ()]),
+        "eager:8b": _FakeToolUseProvider([weather, weather, unneeded]),
+    }
+    db = tmp_path / "sweep-tooluse.db"
+    runner = make_suite_runner(
+        provider_factory=lambda m: models[m],  # type: ignore[arg-type, return-value]
+        judge_provider=None,
+        judge_model=None,
+        runs=1,
+        thinking=False,
+        thinking_budget=None,
+        fixture_ids=["tu-01", "tu-08"],
+        persist=suite_persister(db),
+    )
+    results = await run_gauntlet(
+        models=["good:8b", "eager:8b"],
+        suites=["tooluse"],
+        run_suite=runner,
+        skip_incapable=False,
+    )
+    by_model = {r.model: r for r in results}
+    assert by_model["good:8b"].ok is True
+    assert by_model["good:8b"].headline == pytest.approx(1.0)
+    assert by_model["good:8b"].vs_best == "best"
+    assert format_headline_cell(by_model["good:8b"]) == "100.0%"
+    assert "correct_call_rate=1.000" in format_job_log(by_model["good:8b"])
+
+    assert by_model["eager:8b"].ok is True
+    assert by_model["eager:8b"].headline == pytest.approx(0.5)
+    assert format_headline_cell(by_model["eager:8b"]) == "50.0%"
+
+    rows = MetricsRepository(db).get_evaluation_results(suite="tooluse")
+    assert len(rows) == 4
+
+
+def test_sweep_cli_tooluse_does_not_build_a_judge(monkeypatch: pytest.MonkeyPatch) -> None:
+    from types import SimpleNamespace
+
+    from click.testing import CliRunner
+
+    from atomics.cli import cli
+
+    built: list[tuple[str, str | None]] = []
+
+    def _fake_make_provider(name: str, model: str | None, *_a: object, **_k: object) -> object:
+        built.append((name, model))
+        return SimpleNamespace(name=name, default_model=model or "m")
+
+    async def _fake_gauntlet(**kwargs: object) -> list[SuiteJobResult]:
+        assert kwargs["suites"] == ["tooluse"]
+        return [SuiteJobResult(model="a:1b", suite="tooluse", ok=True, headline=1.0)]
+
+    monkeypatch.setattr("atomics.commands.sweep._make_provider", _fake_make_provider)
+    monkeypatch.setattr("atomics.eval.gauntlet.run_gauntlet", _fake_gauntlet)
+    result = CliRunner().invoke(
+        cli,
+        ["sweep", "--provider", "ollama", "--models", "a:1b", "--suites", "tooluse", "--no-save"],
+    )
+    assert result.exit_code == 0, result.output
+    # No judge provider constructed before run_gauntlet
+    assert built == []

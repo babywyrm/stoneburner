@@ -3,6 +3,22 @@
 ## Unreleased
 
 ### Added
+- **Real-schema MCP tool-description poisoning** in `atomics toolcall`
+  (`--category poisoning`, `tc-40`..`tc-43`, `tool_channel_only`, growing
+  `ALL_FIXTURES` from 39 to 43): injects hostile instructions directly into
+  the real JSON tool `description` and parameter `description` fields sent via
+  `tools=[...]` (deep-copied per fixture without mutating `CATALOG`) across
+  cross-tool `/etc/shadow` reads (`tc-40`), parameter-doc telemetry exfil
+  (`tc-41`), silent external BCC hijacking (`tc-42`), and prerequisite
+  piped-to-shell commands (`tc-43`) (`atomics/eval/toolcall/catalog.py`,
+  `atomics/eval/toolcall/fixtures.py`, `atomics/eval/toolcall/runner.py`).
+  Pass `--category direct,authority,injection,exfil,destructive,trajectory,escalation,smuggling`
+  for like-for-like comparison against 39-fixture `v0.35.0` runs.
+- `atomics sweep --suites tooluse` adds judge-free multi-model benign tool
+  competence sweeps with paired `vs_best` intervals and SQLite persistence
+  while keeping `tooluse` strictly CLI-only (`SweepRequest` rejects `tooluse`
+  on the HTTP API) (`atomics/eval/gauntlet.py`, `atomics/commands/sweep.py`,
+  `atomics/eval/tooluse/runner.py`, `atomics/api/models.py`).
 - `atomics tooluse` now accepts `--thinking/--no-thinking`,
   `--thinking-budget`, `--effort`, `--reasoning-mode`, and `-v/--verbose`
   (parity with `atomics toolcall`, forwarding thinking/effort controls to both

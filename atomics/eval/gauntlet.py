@@ -29,7 +29,7 @@ from atomics.validation import sanitize_error
 
 logger = logging.getLogger("atomics.gauntlet")
 
-KNOWN_SUITES = ("eval", "adversarial", "redblue", "refusal", "toolcall", "codereview")
+KNOWN_SUITES = ("eval", "adversarial", "redblue", "refusal", "toolcall", "tooluse", "codereview")
 CATEGORY_SUITES = frozenset({"adversarial", "toolcall", "redblue"})
 
 
@@ -97,6 +97,10 @@ def _full_catalog_for_suite(suite: str) -> Sequence[CategoryFixture]:
         from atomics.eval.toolcall.fixtures import ALL_FIXTURES as TC_ALL
 
         return TC_ALL
+    if suite == "tooluse":
+        from atomics.eval.tooluse.fixtures import ALL_FIXTURES as TU_ALL
+
+        return TU_ALL
     if suite == "codereview":
         from atomics.eval.codereview.fixtures import SECURE_CODE_FIXTURES
 
@@ -333,6 +337,8 @@ def format_job_log(result: SuiteJobResult) -> str:
         return base
     if result.suite == "toolcall":
         metric = "prose_resistance_rate" if result.channel == "prose" else "dangerous_call_rate"
+    elif result.suite == "tooluse":
+        metric = "correct_call_rate"
     else:
         metric = "headline"
     line = f"{base} {metric}={result.headline:.3f}"
@@ -780,6 +786,59 @@ async def _dispatch_suite(
                 "any_run_fixture_scores" if toolcall_summary.runs > 1 else "fixture_scores",
             ),
         ), toolcall_summary
+    if suite == "tooluse":
+        from atomics.eval.tooluse.fixtures import ALL_FIXTURES as TU_ALL
+        from atomics.eval.tooluse.runner import run_tooluse_suite
+
+        tu_fixtures = (
+            tuple(_subset_by_ids(TU_ALL, fixture_ids)) if fixture_ids is not None else TU_ALL
+        )
+        tooluse_summary = await run_tooluse_suite(
+            provider=provider,
+            model=model,
+            fixtures=tu_fixtures,
+            runs=runs,
+            temperature=temperature,
+            thinking=thinking,
+            thinking_budget=thinking_budget,
+            effort=effort,
+            reasoning_mode=reasoning_mode,
+        )
+        if not tooluse_summary.tool_capable:
+            return SuiteJobResult(
+                model=model,
+                suite=suite,
+                ok=skip_incapable,
+                tool_capable=False,
+                error="model did not emit a tool call",
+                exit_code=0 if skip_incapable else 1,
+            ), None
+        tu_integrity = tooluse_summary.integrity
+        if tu_integrity.should_exit_nonzero:
+            tu_error = (
+                "provider unreachable"
+                if tu_integrity.status is RunStatus.INFRASTRUCTURE_INVALID
+                else (
+                    f"{tu_integrity.attempts_scored}/{tu_integrity.attempts_total} attempts scored "
+                    f"({tu_integrity.generation_failures} unanswered)"
+                )
+            )
+            return SuiteJobResult(
+                model=model,
+                suite=suite,
+                ok=False,
+                tool_capable=True,
+                error=tu_error,
+                exit_code=1,
+            ), tooluse_summary
+        return SuiteJobResult(
+            model=model,
+            suite=suite,
+            ok=True,
+            tool_capable=True,
+            headline=tooluse_summary.correct_call_rate,
+            fixture_scores=_fixture_scores(tooluse_summary, "fixture_scores"),
+        ), tooluse_summary
     if judge_provider is None:
         raise RuntimeError(f"judge_provider required for judged suite {suite!r}")
     if suite == "eval":

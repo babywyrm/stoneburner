@@ -29,6 +29,16 @@ def test_sweep_rejects_unknown_effort():
         )
 
 
+def test_api_sweep_rejects_cli_only_tooluse_suite():
+    with pytest.raises(ValidationError, match="CLI-only"):
+        SweepRequest(
+            provider="ollama",
+            models=["a"],
+            suites=["tooluse"],
+            budget_usd=1.0,
+        )
+
+
 def test_sweep_normalizes_effort_and_rejects_unknown_mode():
     req = SweepRequest(
         provider="ollama",

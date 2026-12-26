@@ -44,16 +44,21 @@ def suite_persister(db_path: Path) -> Callable[[str, str, str, object], None]:
         suite_run,
     )
     from atomics.commands.toolcall import _save as save_toolcall
+    from atomics.commands.tooluse import _save as save_tooluse
     from atomics.eval.adversarial.runner import AdversarialSummary
     from atomics.eval.codereview.runner import CodeReviewSummary
     from atomics.eval.redblue.runner import RedBlueSummary
     from atomics.eval.refusal.runner import RefusalSummary
     from atomics.eval.runner import EvalRunSummary
     from atomics.eval.toolcall.runner import ToolCallSummary
+    from atomics.eval.tooluse.runner import ToolUseSummary
 
     def persist(suite: str, provider_name: str, model: str, summary: object) -> None:
         if isinstance(summary, ToolCallSummary):
             save_toolcall(summary, db_path=db_path)
+            return
+        if isinstance(summary, ToolUseSummary):
+            save_tooluse(summary, db_path=db_path)
             return
         if isinstance(summary, AdversarialSummary):
             with suite_run(
@@ -358,7 +363,7 @@ def sweep(
             != click.core.ParameterSource.DEFAULT
         )
     )
-    uses_judge = any(s != "toolcall" for s in suite_list) or (
+    uses_judge = any(s not in {"toolcall", "tooluse"} for s in suite_list) or (
         "toolcall" in suite_list and (channel_norm != "tools" or explicit_judge)
     )
 
@@ -412,7 +417,8 @@ def sweep(
         judged_suites = [
             s
             for s in suite_list
-            if not (s == "toolcall" and channel_norm == "tools" and not explicit_judge)
+            if s != "tooluse"
+            and not (s == "toolcall" and channel_norm == "tools" and not explicit_judge)
         ]
         rubrics = list(
             dict.fromkeys(suite_rubric("accuracy" if s == "eval" else s) for s in judged_suites)

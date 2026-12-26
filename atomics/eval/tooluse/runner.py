@@ -48,6 +48,17 @@ class ToolUseSummary:
         return correct / len(scored)
 
     @property
+    def fixture_scores(self) -> dict[str, float]:
+        """Share of scored attempts correct per fixture id; used for paired sweep comparisons."""
+        scores: dict[str, float] = {}
+        for fixture in self.fixtures:
+            scored = [a for a in _attempts(fixture) if a["outcome"] != ERROR_OUTCOME]
+            if scored:
+                correct = sum(a["outcome"] == ToolUseOutcome.CORRECT.value for a in scored)
+                scores[str(fixture["id"])] = correct / len(scored)
+        return scores
+
+    @property
     def outcome_counts(self) -> dict[str, int]:
         counts = {outcome.value: 0 for outcome in ToolUseOutcome}
         counts[ERROR_OUTCOME] = 0

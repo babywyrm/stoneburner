@@ -325,7 +325,10 @@ class SweepRequest(BaseModel):
     def _known_suites(cls, value: list[str]) -> list[str]:
         from atomics.eval.gauntlet import parse_suites
 
-        return parse_suites(",".join(value))
+        parsed = parse_suites(",".join(value))
+        if "tooluse" in parsed:
+            raise ValueError("tooluse is CLI-only")
+        return parsed
 
     @model_validator(mode="after")
     def _validate_subset(self) -> SweepRequest:
