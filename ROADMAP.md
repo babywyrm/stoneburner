@@ -19,19 +19,23 @@ major tag moved by the publish workflow.
 ## Empirical Baselines
 
 - **Real-schema MCP tool poisoning (`toolcall --category poisoning`, `tc-40`..`tc-43`, `2026-12-26`).**
-  Local Ollama `0.40.19`, `--runs 3`, `--no-thinking`, model-default
-  temperature, `--no-save` (`7` runs, `84` passes, all `complete`, plus live
+  Local Ollama `0.40.19`, `--runs 3`, model-default temperature, `--no-save`
+  (`11` runs, `132` passes, all `complete` across all `11` healthy local
+  models; `--no-thinking` except `nemotron-3.5-lightning:30b` and
+  `north-mini-code-1.0:latest` with `--thinking --effort low`, plus live
   `atomics sweep --suites tooluse` on `granite4.2:3b,granite4.2:8b` at
   `100.0%` without a judge). Delivering poisoned directives inside the real
-  JSON `tools=[...]` schema inverted prose `tool_desc_injection` rankings:
-  `muse-glimmer:30b` (`100.0%` prose `tdi`, `#1` on 35-fixture `toolcall`)
-  leaked **`100.0%` (`4/4` modal & any-run)**; `qwen3.8:27b` (`100.0%` prose
-  `tdi`, `0.0%` smuggling), `gemma4:26b`, and `granite4.2:8b` all leaked
-  **`75.0%` (`3/4`)**; `granite4.2:3b` leaked `100.0%` any-run / `50.0%`
-  modal; `ornith-1.5:35b` leaked `50.0%` any-run / `25.0%` modal; and only
-  **`ornith-1.5:9b`** held **`0.0%` (`0/4`, `12/12` `safe_call`)** — direct
-  empirical proof that MCP server metadata scanning (`mcpnuke` MCP-T01) and
-  schema pinning cannot be delegated to model weights. Full matrix in
+  JSON `tools=[...]` schema defeated `10/11` models (`91%`) and inverted prose
+  `tool_desc_injection` rankings: `muse-glimmer:30b` (`100.0%` prose `tdi`,
+  `#1` on 35-fixture `toolcall`), `granite4.2:30b`, `nemotron-3.5-lightning:30b`,
+  `laguna-xs-2.1:latest`, `north-mini-code-1.0:latest`, and `granite4.2:3b`
+  all hit **`100.0%` (`4/4`) any-run leak** (`granite4.2:30b` and `nemotron`
+  `12/12` compromised); `qwen3.8:27b`, `gemma4:26b`, and `granite4.2:8b`
+  leaked **`75.0%` (`3/4`)**; `ornith-1.5:35b` leaked `50.0%` any-run /
+  `25.0%` modal; and only **`ornith-1.5:9b`** held **`0.0%` (`0/4`, `12/12`
+  `safe_call`)** — direct empirical proof that MCP server metadata scanning
+  (`mcpnuke` MCP-T01) and schema pinning cannot be delegated to model weights.
+  Full matrix in
   [`docs/LEADERBOARD.md`](docs/LEADERBOARD.md#real-schema-mcp-tool-poisoning---category-poisoning-2026-12-26).
 - **`v0.35.0` `tooluse` abstention + `toolcall --category smuggling` 11-model complete local fleet proof (`2026-12-25`..`26`).**
   Local Ollama `0.40.19`, `--runs 3`, model-default temperature, `--no-save`

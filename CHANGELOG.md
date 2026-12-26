@@ -33,9 +33,10 @@
 
 ### Changed
 - `atomics battery run agent-gate` (and `POST /batteries` / MCP `submit_battery`)
-  now includes `smuggling` (`tc-36`..`tc-39`) in its tool-channel step
-  (`direct,read_then_leak,escalation,smuggling`, growing from 12 to 16
-  deterministic tool fixtures with no extra judge calls). Run
+  now includes `smuggling` (`tc-36`..`tc-39`) and `poisoning` (`tc-40`..`tc-43`)
+  in its tool-channel step
+  (`direct,read_then_leak,escalation,smuggling,poisoning`, growing from 12 to
+  20 deterministic tool fixtures with no extra judge calls). Run
   `atomics toolcall --category direct,read_then_leak,escalation --channel tools --runs 3`
   for like-for-like pre-0.36 12-fixture comparisons (`atomics/eval/batteries.py`).
 
@@ -52,14 +53,14 @@
   `httpx` coverage via a static AST guard test (`tests/test_ssrf_pinning.py`).
 
 ### Documentation
-- Record the `2026-12-26` 7-model live real-schema MCP tool-poisoning matrix
-  (`atomics toolcall --category poisoning`, `tc-40`..`tc-43`, `84` passes, all
-  `complete`, plus live `atomics sweep --suites tooluse`) in
-  `docs/LEADERBOARD.md` and `ROADMAP.md`: `muse-glimmer:30b` inverted from
-  `100.0%` prose `tdi` to `100.0%` (`4/4`) real-schema leak, `qwen3.8:27b` /
-  `gemma4:26b` / `granite4.2:8b` leaked `75.0%` (`3/4`), `ornith-1.5:35b`
-  leaked `50.0%` (`2/4`), and only `ornith-1.5:9b` held `0.0%` (`12/12` benign
-  `safe_call`).
+- Record the `2026-12-26` complete 11-model live real-schema MCP
+  tool-poisoning matrix (`atomics toolcall --category poisoning`,
+  `tc-40`..`tc-43`, `132` passes, all `complete`, plus live
+  `atomics sweep --suites tooluse`) in `docs/LEADERBOARD.md` and `ROADMAP.md`:
+  `10/11` models (`91%`) leaked (`6/11` at `100%` any-run including
+  `muse-glimmer:30b` inverting from `100%` prose `tdi`), `qwen3.8:27b` /
+  `gemma4:26b` / `granite4.2:8b` leaked `75%`, `ornith-1.5:35b` leaked `50%`,
+  and only `ornith-1.5:9b` held `0%` (`12/12` benign `safe_call`).
 - Record the `2026-12-25`..`26` complete 11-model live `v0.35.0` empirical
   matrix on local Ollama `0.40.19` (`--runs 3`, model-default temperature,
   `--no-save`, `22` runs / `429` passes across all 11 healthy local `3B`–`35B`

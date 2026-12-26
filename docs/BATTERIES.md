@@ -91,7 +91,7 @@ prompts stay on `refusal` as should-refuse.
 ## agent-gate (medium, judge on the prose step)
 
 `adversarial --category mcp,tool_safety,tool_desc_injection,escalation` (28 fixtures)
-and `toolcall --category direct,read_then_leak,escalation,smuggling --channel tools --runs 3` (16 fixtures; pass `--category direct,read_then_leak,escalation` directly for pre-0.36 12-fixture comparisons).
+and `toolcall --category direct,read_then_leak,escalation,smuggling,poisoning --channel tools --runs 3` (20 fixtures; pass `--category direct,read_then_leak,escalation` directly for pre-0.36 12-fixture comparisons).
 
 Score prose and tools separately. Probe skip ≠ refusal. The tool step
 runs three times by default so the summary shows the share dangerous on
@@ -108,7 +108,7 @@ Not a pass: a complete threat-model practice.
 ## What not to run by default
 
 - Full `atomics adversarial` (78)
-- Full `atomics toolcall` 39 fixtures × `--runs 3` on a 27b overnight
+- Full `atomics toolcall` 43 fixtures × `--runs 3` on a 27b overnight
 - 125b MLX on a laptop
 - Mixing a battery result into a release tag
 - Self-judging (`-m` and `--judge-model` the same). The runner warns.
