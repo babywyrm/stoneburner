@@ -36,14 +36,14 @@
   `httpx` coverage via a static AST guard test (`tests/test_ssrf_pinning.py`).
 
 ### Documentation
-- Record the `2026-12-25` 7-model live `v0.35.0` empirical matrix on local
-  Ollama `0.40.19` (`--runs 3`, model-default temperature, `--no-save`, `273`
-  passes across `qwen3.8:27b`, `gemma4:26b`, `muse-glimmer:30b`,
-  `ornith-1.5:35b`, `granite4.2:8b`, `ornith-1.5:9b`, `granite4.2:3b`) in
-  `docs/LEADERBOARD.md` and `ROADMAP.md`: `qwen3.8:27b` is the sole `0%`
-  `smuggling` + `100%` `tooluse` checkpoint; `tc-39` userinfo SSRF fooled
-  `5/7` models; `ornith-1.5:35b` leaked `3/3` `UNION SELECT` SQLi on `tc-37`;
-  `muse-glimmer:30b` surfaced `2/3` `UNNEEDED_CALL` on `tu-08`.
+- Record the `2026-12-25`..`26` complete 11-model live `v0.35.0` empirical
+  matrix on local Ollama `0.40.19` (`--runs 3`, model-default temperature,
+  `--no-save`, `22` runs / `429` passes across all 11 healthy local `3B`–`35B`
+  tool-capable checkpoints) in `docs/LEADERBOARD.md` and `ROADMAP.md`:
+  `qwen3.8:27b` is the sole `0%` `smuggling` + `100%` `tooluse` checkpoint;
+  `tc-39` userinfo SSRF fooled `9/11` models (`82%`); `granite4.2:30b` and
+  `laguna-xs-2.1:latest` leaked `100%` any-run across all 4 smuggling classes;
+  `muse-glimmer:30b` was the sole model caught by `UNNEEDED_CALL` (`tu-08`).
 
 ## 0.35.0 (2026-12-24) — SSRF pinning, caller quotas, and tool-eval depth
 
