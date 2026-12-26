@@ -15,6 +15,7 @@ from rich.table import Table
 
 from atomics.commands.common import (
     _make_provider,
+    effort_options,
     integrity_exit_code,
     provider_options,
     run_async,
@@ -143,7 +144,10 @@ def _render_verbose(summary: ToolUseSummary) -> None:
 
 @click.command("tooluse")
 @provider_options
+@click.option("--thinking/--no-thinking", "thinking_flag", default=None)
+@click.option("--thinking-budget", type=int, default=8000, show_default=True)
 @temperature_option
+@effort_options
 @click.option("--runs", type=click.IntRange(min=1), default=1, show_default=True)
 @click.option("--fixtures", "fixtures_filter", type=str, default=None)
 @click.option("--skip-incapable/--no-skip-incapable", default=False, show_default=True)
@@ -163,6 +167,7 @@ def _render_verbose(summary: ToolUseSummary) -> None:
 )
 @click.option(
     "--verbose",
+    "-v",
     is_flag=True,
     help="Print per-fixture expected tools, outcomes, and emitted calls.",
 )
@@ -171,7 +176,11 @@ def tooluse(
     model: str | None,
     ollama_host: str | None,
     vllm_host: str | None,
+    thinking_flag: bool | None,
+    thinking_budget: int,
     temperature: float | None,
+    effort: str | None,
+    reasoning_mode: str | None,
     runs: int,
     fixtures_filter: str | None,
     skip_incapable: bool,
@@ -195,7 +204,12 @@ def tooluse(
             fixtures=fixtures,
             runs=runs,
             temperature=temperature,
-        )
+            thinking=thinking_flag,
+            thinking_budget=thinking_budget,
+            effort=effort,
+            reasoning_mode=reasoning_mode,
+        ),
+        provider,
     )
     if json_out is not None:
         write_summary_json(summary, Path(json_out))

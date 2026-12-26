@@ -120,3 +120,26 @@ async def test_runner_records_none_expected_tool_and_scores_abstention():
     assert summary.outcome_counts["unneeded_call"] == 1
     assert summary.correct_call_rate == pytest.approx(0.5)
     assert summary.integrity.status.value == "complete"
+
+
+@pytest.mark.asyncio
+async def test_runner_forwards_thinking_and_effort_to_probe_and_attempts():
+    fixtures = select_fixtures("tu-01")
+    provider = _Fake([(_weather("Paris"),), (_weather("Paris"),)])
+    summary = await run_tooluse_suite(
+        provider=_as_provider(provider),
+        model="fake-model",
+        fixtures=fixtures,
+        runs=1,
+        thinking=True,
+        thinking_budget=2048,
+        effort="low",
+        reasoning_mode="standard",
+    )
+    assert summary.tool_capable is True
+    assert len(provider.requests) == 2  # probe + tu-01
+    for request in provider.requests:
+        assert request["thinking"] is True
+        assert request["thinking_budget"] == 2048
+        assert request["effort"] == "low"
+        assert request["reasoning_mode"] == "standard"

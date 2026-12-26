@@ -194,3 +194,46 @@ def test_verbose_renders_per_fixture_outcomes_and_escapes_markup(monkeypatch: py
     assert "[bold]Paris[/bold]" in result.output
     assert "tu-07" in result.output
     assert "none" in result.output
+
+
+def test_cli_forwards_thinking_effort_and_reasoning_mode(monkeypatch: pytest.MonkeyPatch):
+    captured: dict[str, object] = {}
+    summary = _summary(attempts=[_ok()])
+
+    async def _fake_run(**kwargs: object) -> ToolUseSummary:
+        captured.update(kwargs)
+        return summary
+
+    monkeypatch.setattr("atomics.commands.tooluse.run_tooluse_suite", _fake_run)
+    monkeypatch.setattr("atomics.commands.tooluse._make_provider", lambda *_a, **_k: object())
+    result = CliRunner().invoke(
+        cli,
+        [
+            "tooluse",
+            "--provider",
+            "ollama",
+            "-m",
+            "m",
+            "--thinking",
+            "--thinking-budget",
+            "2048",
+            "--effort",
+            "low",
+            "--reasoning-mode",
+            "standard",
+            "--no-save",
+            "-v",
+        ],
+    )
+    assert result.exit_code == 0, result.output
+    assert captured["thinking"] is True
+    assert captured["thinking_budget"] == 2048
+    assert captured["effort"] == "low"
+    assert captured["reasoning_mode"] == "standard"
+
+    captured.clear()
+    result_off = CliRunner().invoke(
+        cli, ["tooluse", "--provider", "ollama", "-m", "m", "--no-thinking", "--no-save"]
+    )
+    assert result_off.exit_code == 0, result_off.output
+    assert captured["thinking"] is False

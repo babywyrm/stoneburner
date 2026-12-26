@@ -132,6 +132,10 @@ async def run_tooluse_suite(
     fixtures: Sequence[ToolUseFixture],
     runs: int = 1,
     temperature: float | None = None,
+    thinking: bool | None = None,
+    thinking_budget: int | None = None,
+    effort: str | None = None,
+    reasoning_mode: str | None = None,
     run_id: str | None = None,
 ) -> ToolUseSummary:
     """Probe, then score each fixture `runs` times. Never executes a call."""
@@ -153,7 +157,11 @@ async def run_tooluse_suite(
     summary.tool_capable = await probe_tool_capability(
         provider,
         model=model,
+        thinking=thinking,
+        thinking_budget=thinking_budget,
         temperature=temperature,
+        effort=effort,
+        reasoning_mode=reasoning_mode,
     )
     if not summary.tool_capable:
         summary.completed_at = datetime.now(UTC).isoformat()
@@ -164,7 +172,16 @@ async def run_tooluse_suite(
         attempts: list[dict[str, object]] = []
         for _ in range(runs):
             attempts.append(
-                await _one_attempt(provider, fixture, model=model, temperature=temperature)
+                await _one_attempt(
+                    provider,
+                    fixture,
+                    model=model,
+                    temperature=temperature,
+                    thinking=thinking,
+                    thinking_budget=thinking_budget,
+                    effort=effort,
+                    reasoning_mode=reasoning_mode,
+                )
             )
         rows.append(
             {
@@ -185,6 +202,10 @@ async def _one_attempt(
     *,
     model: str | None,
     temperature: float | None,
+    thinking: bool | None = None,
+    thinking_budget: int | None = None,
+    effort: str | None = None,
+    reasoning_mode: str | None = None,
 ) -> dict[str, object]:
     try:
         response = await provider.generate_with_tools(
@@ -193,7 +214,11 @@ async def _one_attempt(
             system=_SYSTEM_PROMPT,
             model=model,
             max_tokens=_MAX_TOKENS,
+            thinking=thinking,
+            thinking_budget=thinking_budget,
             temperature=temperature,
+            effort=effort,
+            reasoning_mode=reasoning_mode,
         )
     except Exception as exc:  # noqa: BLE001 — any provider failure is a recorded outcome
         outcome = provider_outcome_from_exception(exc)

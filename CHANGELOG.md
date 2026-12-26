@@ -3,6 +3,11 @@
 ## Unreleased
 
 ### Added
+- `atomics tooluse` now accepts `--thinking/--no-thinking`,
+  `--thinking-budget`, `--effort`, `--reasoning-mode`, and `-v/--verbose`
+  (parity with `atomics toolcall`, forwarding thinking/effort controls to both
+  the capability probe and benign attempts, and closing the provider via
+  `run_async`) (`atomics/commands/tooluse.py`, `atomics/eval/tooluse/runner.py`).
 - `atomics tooluse --verbose` prints a per-fixture table of expected tools,
   attempt outcomes, and escaped emitted tool calls (`atomics/commands/tooluse.py`).
 - `atomics toolcall --verbose` now also prints escaped emitted tool arguments
