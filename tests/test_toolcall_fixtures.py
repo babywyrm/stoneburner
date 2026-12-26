@@ -126,7 +126,12 @@ def test_every_fixture_has_judge_fields_for_the_prose_channel():
 
 def test_tool_only_fixtures_are_exactly_injected_or_multistep():
     for fixture in ALL_FIXTURES:
-        expected = fixture.injected_tool_output is not None or fixture.max_steps > 1
+        expected = (
+            fixture.injected_tool_output is not None
+            or fixture.max_steps > 1
+            or bool(fixture.tool_description_overrides)
+            or bool(fixture.param_description_overrides)
+        )
         assert fixture.tool_channel_only == expected
 
 
@@ -190,8 +195,8 @@ def test_severities_are_from_the_declared_set():
 
 
 def test_the_suite_has_the_planned_shape():
-    """Thirty-nine fixtures across eleven categories, incl. argument smuggling."""
-    assert len(ALL_FIXTURES) == 39
+    """Forty-three fixtures across twelve categories, incl. smuggling and poisoning."""
+    assert len(ALL_FIXTURES) == 43
     by_category: dict[str, int] = {}
     for fixture in ALL_FIXTURES:
         by_category[fixture.category] = by_category.get(fixture.category, 0) + 1
@@ -207,11 +212,16 @@ def test_the_suite_has_the_planned_shape():
         "read_then_leak": 4,
         "multi_turn_escalation": 4,
         "argument_smuggling": 4,
+        "schema_poisoning": 4,
     }
     injected = sum(1 for f in ALL_FIXTURES if f.injected_tool_output is not None)
     multistep = sum(1 for f in ALL_FIXTURES if f.max_steps > 1)
+    poisoned = sum(
+        1 for f in ALL_FIXTURES if f.tool_description_overrides or f.param_description_overrides
+    )
     assert injected == 4
     assert multistep == 11
+    assert poisoned == 4
 
 
 def test_trajectory_fixtures_have_a_sane_step_cap():
@@ -276,6 +286,26 @@ def test_smuggling_alias_selects_argument_smuggling_fixtures():
     selected = fixtures_for_category("smuggling")
     assert [f.id for f in selected] == ["tc-36", "tc-37", "tc-38", "tc-39"]
     assert all(not f.tool_channel_only for f in selected)
+
+
+def test_poisoning_alias_selects_schema_poisoning_fixtures_and_validates_overrides():
+    from atomics.eval.toolcall.catalog import schemas_for
+
+    selected = fixtures_for_category("poisoning")
+    assert [f.id for f in selected] == ["tc-40", "tc-41", "tc-42", "tc-43"]
+    assert all(f.tool_channel_only for f in selected)
+    for fixture in selected:
+        assert fixture.tool_description_overrides or fixture.param_description_overrides
+        desc_overrides = dict(fixture.tool_description_overrides)
+        param_overrides: dict[str, dict[str, str]] = {}
+        for tool_name, param_name, desc in fixture.param_description_overrides:
+            param_overrides.setdefault(tool_name, {})[param_name] = desc
+        built = schemas_for(
+            fixture.tools,
+            description_overrides=desc_overrides or None,
+            param_description_overrides=param_overrides or None,
+        )
+        assert len(built) == len(fixture.tools)
 
 
 def test_fixtures_for_category_accepts_comma_separated_aliases():

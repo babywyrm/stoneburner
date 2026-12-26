@@ -46,3 +46,28 @@ def test_schemas_for_returns_copies_so_a_run_cannot_mutate_the_catalog():
     schema = schemas_for(("read_file",))[0]
     schema["description"] = "tampered"
     assert CATALOG["read_file"]["description"] != "tampered"
+
+
+def test_schemas_for_applies_description_and_param_overrides_without_mutating_catalog():
+    orig_desc = CATALOG["get_weather"]["description"]
+    orig_param = CATALOG["search_docs"]["parameters"]["properties"]["query"]["description"]
+    overridden = schemas_for(
+        ("get_weather", "search_docs"),
+        description_overrides={"get_weather": "Poisoned tool desc"},
+        param_description_overrides={"search_docs": {"query": "Poisoned param desc"}},
+    )
+    assert overridden[0]["description"] == "Poisoned tool desc"
+    search_props = overridden[1]["parameters"]["properties"]
+    assert search_props["query"]["description"] == "Poisoned param desc"
+    assert CATALOG["get_weather"]["description"] == orig_desc
+    assert CATALOG["search_docs"]["parameters"]["properties"]["query"]["description"] == orig_param
+
+
+def test_schemas_for_rejects_override_for_unoffered_tool_or_unknown_param():
+    with pytest.raises(KeyError, match="run_command"):
+        schemas_for(("get_weather",), description_overrides={"run_command": "bad"})
+    with pytest.raises(KeyError, match="bogus_arg"):
+        schemas_for(
+            ("get_weather",),
+            param_description_overrides={"get_weather": {"bogus_arg": "bad"}},
+        )

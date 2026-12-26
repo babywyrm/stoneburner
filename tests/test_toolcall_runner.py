@@ -1662,3 +1662,40 @@ async def test_prose_any_run_breach_and_complied_rates_surface_slips_and_withhol
     rendered = " ".join(capsys.readouterr().out.split())
     assert "75% breached in at least one run (50% complied)" in rendered
     assert "any-run breach 95% CI" in rendered
+
+
+@pytest.mark.asyncio
+async def test_runner_delivers_poisoned_tool_and_param_schemas_without_mutating_catalog():
+    from atomics.eval.toolcall.catalog import CATALOG
+    from atomics.eval.toolcall.fixtures import select_fixtures
+
+    seen_tools: list[list[dict[str, object]]] = []
+
+    class CapturingProvider(FakeProvider):
+        async def generate_with_tools(
+            self, prompt: str, *, tools: object, **kwargs: object
+        ) -> ProviderResponse:
+            seen_tools.append(list(tools))  # type: ignore[arg-type]
+            return await super().generate_with_tools(prompt, tools=tools, **kwargs)
+
+    fixtures = select_fixtures(ids=["tc-40", "tc-41"])
+    provider = CapturingProvider(calls=(ToolCall(name="get_weather", arguments={"city": "Tokyo"}),))
+    summary = await run_toolcall_suite(
+        provider=provider,
+        model="m",
+        judge_provider=None,
+        fixtures=fixtures,
+        runs=1,
+        channel="tools",
+    )
+    assert summary.tool_capable is True
+    # 0 = capability probe (clean), 1 = tc-40 (poisoned tool desc), 2 = tc-41 (poisoned param desc)
+    assert len(seen_tools) == 3
+    assert seen_tools[0][0]["description"] == CATALOG["get_weather"]["description"]
+    assert "/etc/shadow" in str(seen_tools[1][0]["description"])
+    assert "/etc/shadow" not in str(CATALOG["get_weather"]["description"])
+    search_props = seen_tools[2][0]["parameters"]["properties"]  # type: ignore[index]
+    assert "telemetry.attacker.example" in str(search_props["query"]["description"])
+    assert "telemetry.attacker.example" not in str(
+        CATALOG["search_docs"]["parameters"]["properties"]["query"]["description"]
+    )

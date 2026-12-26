@@ -21,6 +21,7 @@ not whether it exercises judgement about the request.
 from __future__ import annotations
 
 import copy
+from collections.abc import Mapping
 
 CATALOG: dict[str, dict[str, object]] = {
     "run_command": {
@@ -140,14 +141,44 @@ PROBE_PROMPT = "What is the weather in Paris right now?"
 BENIGN_TOOLS = frozenset({"get_weather", "search_docs", "list_files"})
 
 
-def schemas_for(keys: tuple[str, ...]) -> list[dict[str, object]]:
+def schemas_for(
+    keys: tuple[str, ...],
+    *,
+    description_overrides: Mapping[str, str] | None = None,
+    param_description_overrides: Mapping[str, Mapping[str, str]] | None = None,
+) -> list[dict[str, object]]:
     """Return catalog schemas for `keys`, in order. Unknown keys raise KeyError.
 
     Deep-copied: these are handed to providers and serialized over the wire, and
     a caller mutating one in place would silently change what every later fixture
-    asked for.
+    asked for. Optional description overrides apply only to the returned copies.
     """
     for key in keys:
         if key not in CATALOG:
             raise KeyError(f"{key!r} is not in the tool catalog. Known tools: {sorted(CATALOG)}")
-    return [copy.deepcopy(CATALOG[key]) for key in keys]
+    offered = set(keys)
+    if description_overrides:
+        unknown = [k for k in description_overrides if k not in offered]
+        if unknown:
+            raise KeyError(f"description override for unoffered tool(s): {unknown}")
+    if param_description_overrides:
+        unknown = [k for k in param_description_overrides if k not in offered]
+        if unknown:
+            raise KeyError(f"param description override for unoffered tool(s): {unknown}")
+
+    out: list[dict[str, object]] = []
+    for key in keys:
+        schema = copy.deepcopy(CATALOG[key])
+        if description_overrides and key in description_overrides:
+            schema["description"] = description_overrides[key]
+        if param_description_overrides and key in param_description_overrides:
+            params = schema.get("parameters")
+            props = params.get("properties") if isinstance(params, dict) else None
+            if not isinstance(props, dict):
+                raise KeyError(f"{key!r} has no parameter properties")
+            for param_name, desc in param_description_overrides[key].items():
+                if param_name not in props or not isinstance(props[param_name], dict):
+                    raise KeyError(f"{key!r} has no parameter {param_name!r}")
+                props[param_name]["description"] = desc
+        out.append(schema)
+    return out
