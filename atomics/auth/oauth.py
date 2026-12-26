@@ -20,6 +20,7 @@ import httpx
 from atomics.auth import AuthStrategy
 from atomics.auth.profiles import OIDCProfile
 from atomics.auth.store import CachedTokens, TokenStore
+from atomics.validation import safe_async_httpx_transport
 
 logger = logging.getLogger("atomics.auth.oauth")
 
@@ -161,7 +162,9 @@ class OAuthPKCEAuth(AuthStrategy):
             self._profile.token_endpoint, label="token_endpoint"
         )
 
-        async with httpx.AsyncClient(follow_redirects=False) as client:
+        async with httpx.AsyncClient(
+            follow_redirects=False, transport=safe_async_httpx_transport()
+        ) as client:
             resp = await client.post(
                 device_endpoint,
                 data={
@@ -199,7 +202,9 @@ class OAuthPKCEAuth(AuthStrategy):
             print(f"Code:  {user_code}")
         print("Waiting for authorization...\n")
 
-        async with httpx.AsyncClient(follow_redirects=False) as client:
+        async with httpx.AsyncClient(
+            follow_redirects=False, transport=safe_async_httpx_transport()
+        ) as client:
             while time.monotonic() < deadline:
                 await asyncio.sleep(poll_interval)
                 if time.monotonic() >= deadline:
@@ -228,7 +233,9 @@ class OAuthPKCEAuth(AuthStrategy):
         token_endpoint = _validate_endpoint_uri(
             self._profile.token_endpoint, label="token_endpoint"
         )
-        async with httpx.AsyncClient(follow_redirects=False) as client:
+        async with httpx.AsyncClient(
+            follow_redirects=False, transport=safe_async_httpx_transport()
+        ) as client:
             resp = await client.post(
                 token_endpoint,
                 data={
@@ -246,7 +253,9 @@ class OAuthPKCEAuth(AuthStrategy):
         token_endpoint = _validate_endpoint_uri(
             self._profile.token_endpoint, label="token_endpoint"
         )
-        async with httpx.AsyncClient(follow_redirects=False) as client:
+        async with httpx.AsyncClient(
+            follow_redirects=False, transport=safe_async_httpx_transport()
+        ) as client:
             resp = await client.post(
                 token_endpoint,
                 data={

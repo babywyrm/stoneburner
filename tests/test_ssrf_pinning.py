@@ -211,3 +211,118 @@ def test_worker_client_and_mcp_client_wire_pinned_transports() -> None:
         )
     finally:
         mcp_client.close()
+
+
+@pytest.mark.asyncio
+async def test_gemini_provider_wires_pinned_async_transport() -> None:
+    from atomics.providers.gemini import GeminiProvider
+
+    provider = GeminiProvider(api_key="test-key")
+    try:
+        assert (
+            type(provider._client._transport._pool._network_backend).__name__
+            == "_PinnedAsyncBackend"
+        )
+        assert provider._client.follow_redirects is False
+    finally:
+        await provider.aclose()
+
+
+def test_ollama_model_digest_sync_uses_pinned_client(monkeypatch: pytest.MonkeyPatch) -> None:
+    from atomics.providers.ollama import OllamaProvider
+
+    seen: list[dict[str, object]] = []
+    real_client = httpx.Client
+
+    def _spy_client(*args: object, **kwargs: object) -> httpx.Client:
+        seen.append(kwargs)
+        transport = httpx.MockTransport(
+            lambda _req: httpx.Response(
+                200,
+                json={"models": [{"name": "m:latest", "digest": "sha256:aabbcc1122334455"}]},
+            )
+        )
+        return real_client(transport=transport, follow_redirects=False)
+
+    monkeypatch.setattr("atomics.providers.ollama.httpx.Client", _spy_client)
+    provider = OllamaProvider(host="http://127.0.0.1:11434", default_model="m:latest")
+    digest = provider.model_digest_sync()
+    assert digest == "aabbcc1122334455"
+    assert seen
+    assert seen[0].get("follow_redirects") is False
+    transport = seen[0].get("transport")
+    assert isinstance(transport, httpx.HTTPTransport)
+    assert type(transport._pool._network_backend).__name__ == "_PinnedSyncBackend"
+
+
+def test_every_httpx_call_in_package_is_redirect_free_and_ssrf_pinned() -> None:
+    """Static AST guard: no httpx client or bare helper in atomics/ ships unpinned."""
+    import ast
+    from pathlib import Path
+
+    bare_helpers = frozenset(
+        {"get", "post", "put", "delete", "patch", "head", "options", "request", "stream"}
+    )
+    package_root = Path(__file__).resolve().parents[1] / "atomics"
+    violations: list[str] = []
+
+    def _uses_name(node: ast.AST, expected: str) -> bool:
+        return any(isinstance(child, ast.Name) and child.id == expected for child in ast.walk(node))
+
+    for path in sorted(package_root.rglob("*.py")):
+        rel = path.relative_to(package_root.parent)
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(rel))
+        direct_imports: dict[str, str] = {}
+        httpx_aliases: set[str] = {"httpx"}
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                for alias in node.names:
+                    if alias.name == "httpx":
+                        httpx_aliases.add(alias.asname or "httpx")
+            elif isinstance(node, ast.ImportFrom) and node.module == "httpx":
+                for alias in node.names:
+                    direct_imports[alias.asname or alias.name] = alias.name
+
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Call):
+                continue
+            func = node.func
+            attr: str | None = None
+            if (
+                isinstance(func, ast.Attribute)
+                and isinstance(func.value, ast.Name)
+                and func.value.id in httpx_aliases
+            ):
+                attr = func.attr
+            elif isinstance(func, ast.Name) and func.id in direct_imports:
+                attr = direct_imports[func.id]
+
+            if attr is None:
+                continue
+
+            if attr in bare_helpers:
+                violations.append(
+                    f"{rel}:{node.lineno}: bare httpx.{attr}() cannot wire a pinned transport"
+                )
+                continue
+
+            if attr not in {"Client", "AsyncClient"}:
+                continue
+
+            kw = {k.arg: k.value for k in node.keywords if k.arg is not None}
+            fr = kw.get("follow_redirects")
+            if not (isinstance(fr, ast.Constant) and fr.value is False):
+                violations.append(
+                    f"{rel}:{node.lineno}: httpx.{attr}() missing follow_redirects=False"
+                )
+
+            expected_helper = (
+                "safe_httpx_transport" if attr == "Client" else "safe_async_httpx_transport"
+            )
+            tr = kw.get("transport")
+            if tr is None or not _uses_name(tr, expected_helper):
+                violations.append(
+                    f"{rel}:{node.lineno}: httpx.{attr}() missing transport={expected_helper}()"
+                )
+
+    assert violations == [], "Unpinned httpx usage detected:\n" + "\n".join(violations)

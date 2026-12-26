@@ -5,6 +5,7 @@ import sys
 import pytest
 
 from atomics.config import AtomicsSettings
+from atomics.doctor import _doctor_get as _real_doctor_get
 from atomics.doctor import run_doctor, suggest_next_step
 
 pytestmark = pytest.mark.usefixtures("offline_doctor")
@@ -219,7 +220,7 @@ def test_doctor_next_follows_vllm_inference_env(capsys, tmp_path, monkeypatch):
     settings = AtomicsSettings(db_path=tmp_path / "doc.db")
     mock_response = MagicMock()
     mock_response.json.return_value = {"models": [{"name": "qwen2.5:7b"}]}
-    with patch("httpx.get", return_value=mock_response):
+    with patch("atomics.doctor._doctor_get", return_value=mock_response):
         assert run_doctor(settings=settings) == 0
     next_block = " ".join(capsys.readouterr().out.split("Next:", 1)[-1].split())
     assert "--provider vllm" in next_block
@@ -250,7 +251,7 @@ def test_doctor_probes_vllm_inference_env_without_leaking_key(capsys, tmp_path, 
         mock_response.raise_for_status = lambda: None
         return mock_response
 
-    with patch("httpx.get", side_effect=fake_get):
+    with patch("atomics.doctor._doctor_get", side_effect=fake_get):
         assert run_doctor(settings=settings) == 0
     out = capsys.readouterr().out
     assert "sk-secret-must-not-leak" not in out
@@ -279,7 +280,7 @@ def test_doctor_vllm_listing_401_does_not_leak_key(capsys, tmp_path, monkeypatch
         mock_response.raise_for_status = lambda: None
         return mock_response
 
-    with patch("httpx.get", side_effect=fake_get):
+    with patch("atomics.doctor._doctor_get", side_effect=fake_get):
         assert run_doctor(settings=settings) == 0
     out = capsys.readouterr().out
     assert "401" in out
@@ -308,7 +309,7 @@ def test_doctor_vllm_unreachable_and_unusable_url(capsys, tmp_path, monkeypatch)
         mock_response.json = lambda: {"models": []}
         return mock_response
 
-    with patch("httpx.get", side_effect=boom):
+    with patch("atomics.doctor._doctor_get", side_effect=boom):
         assert run_doctor(settings=settings) == 0
     assert "not reachable" in capsys.readouterr().out
 
@@ -418,7 +419,7 @@ def test_doctor_prints_next_step_when_ollama_answers(capsys, tmp_path):
     settings = AtomicsSettings(db_path=tmp_path / "doc.db")
     mock_response = MagicMock()
     mock_response.json.return_value = {"models": [{"name": "qwen2.5:7b"}]}
-    with patch("httpx.get", return_value=mock_response):
+    with patch("atomics.doctor._doctor_get", return_value=mock_response):
         assert run_doctor(settings=settings) == 0
     out = capsys.readouterr().out
     assert "Next:" in out
@@ -452,7 +453,7 @@ def test_doctor_warns_when_a_loaded_model_runs_on_cpu(capsys, tmp_path):
         {"name": "qwen3:14b", "size": 9_000_000_000, "size_vram": 4_500_000_000},
         {"name": "llama3.2:3b", "size": 2_000_000_000, "size_vram": 2_000_000_000},
     ]
-    with patch("httpx.get", _ollama_get(loaded)):
+    with patch("atomics.doctor._doctor_get", _ollama_get(loaded)):
         assert run_doctor(settings=settings) == 0
     out = capsys.readouterr().out
     assert "qwen2.5:7b loaded 0% in VRAM" in out
@@ -470,7 +471,7 @@ def test_doctor_is_quiet_when_ollama_has_no_ps(capsys, tmp_path):
         response.json.return_value = {"models": [{"name": "qwen2.5:7b"}]}
         return response
 
-    with patch("httpx.get", side_effect=get):
+    with patch("atomics.doctor._doctor_get", side_effect=get):
         assert run_doctor(settings=settings) == 0
     out = capsys.readouterr().out
     assert "reachable" in out
@@ -509,6 +510,8 @@ def test_doctor_does_not_print_embedded_credentials_from_ollama_host(capsys, tmp
 
 
 def test_doctor_vllm_probe_disables_redirects(capsys, tmp_path, monkeypatch):
+    import httpx
+
     env_path = tmp_path / "inference.env"
     env_path.write_text(
         "INFERENCE_BACKEND=vllm\n"
@@ -518,27 +521,41 @@ def test_doctor_vllm_probe_disables_redirects(capsys, tmp_path, monkeypatch):
     )
     monkeypatch.setenv("INFERENCE_ENV", str(env_path))
     monkeypatch.delenv("BRAIN_ENV", raising=False)
+    monkeypatch.setattr("atomics.doctor._doctor_get", _real_doctor_get)
     settings = AtomicsSettings(db_path=tmp_path / "doc.db")
     seen: list[dict[str, object]] = []
+    real_client = httpx.Client
 
-    def fake_get(url, timeout=5, headers=None, follow_redirects=True):
-        seen.append({"url": str(url), "follow_redirects": follow_redirects})
-        mock_response = type("R", (), {})()
-        mock_response.status_code = 200
-        mock_response.json = lambda: {"data": [{"id": "m"}], "models": []}
-        mock_response.raise_for_status = lambda: None
-        return mock_response
+    def _spy_client(*_args: object, **kwargs: object) -> httpx.Client:
+        transport = kwargs.get("transport")
+        backend_name = (
+            type(transport._pool._network_backend).__name__
+            if isinstance(transport, httpx.HTTPTransport)
+            else None
+        )
 
-    from unittest.mock import patch
+        def _handle(req: httpx.Request) -> httpx.Response:
+            seen.append(
+                {
+                    "url": str(req.url),
+                    "follow_redirects": kwargs.get("follow_redirects"),
+                    "backend": backend_name,
+                }
+            )
+            return httpx.Response(200, json={"data": [{"id": "m"}], "models": []})
 
-    with patch("httpx.get", side_effect=fake_get):
+        return real_client(transport=httpx.MockTransport(_handle), follow_redirects=False)
+
+    with patch("httpx.Client", side_effect=_spy_client):
         assert run_doctor(settings=settings) == 0
     model_calls = [row for row in seen if str(row["url"]).endswith("/models")]
     assert model_calls
     assert model_calls[0]["follow_redirects"] is False
+    assert model_calls[0]["backend"] == "_PinnedSyncBackend"
     tag_calls = [row for row in seen if str(row["url"]).endswith("/api/tags")]
     assert tag_calls
     assert tag_calls[0]["follow_redirects"] is False
+    assert tag_calls[0]["backend"] == "_PinnedSyncBackend"
     assert "sk-secret-must-not-leak" not in capsys.readouterr().out
 
 
@@ -565,7 +582,7 @@ def test_doctor_escapes_rich_markup_from_inference_env(capsys, tmp_path, monkeyp
 
     from unittest.mock import patch
 
-    with patch("httpx.get", side_effect=fake_get):
+    with patch("atomics.doctor._doctor_get", side_effect=fake_get):
         assert run_doctor(settings=settings) == 0
     out = capsys.readouterr().out
     assert "[red]markup-must-escape[/red]" in out

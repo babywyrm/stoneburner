@@ -8,6 +8,7 @@ import shutil
 import sqlite3
 import sys
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
 from rich.console import Console
 from rich.markup import escape
@@ -15,6 +16,28 @@ from rich.markup import escape
 from atomics.config import AtomicsSettings, load_settings
 from atomics.paths import default_data_dir, default_db_path
 from atomics.scheduler.cron import detect_best_scheduler
+
+if TYPE_CHECKING:
+    import httpx
+
+
+def _doctor_get(
+    url: str,
+    *,
+    timeout: float = 5.0,
+    headers: dict[str, str] | None = None,
+) -> httpx.Response:
+    """Issue a redirect-free, DNS-pinned GET for doctor diagnostics."""
+    import httpx
+
+    from atomics.validation import safe_httpx_transport
+
+    with httpx.Client(
+        timeout=timeout,
+        follow_redirects=False,
+        transport=safe_httpx_transport(),
+    ) as client:
+        return client.get(url, headers=headers)
 
 
 @dataclass(frozen=True)
@@ -94,8 +117,6 @@ def _warn_env_shadows_keychain(console: Console) -> None:
 
 def _probe_vllm_gateway(console: Console, settings: AtomicsSettings, url: str) -> None:
     """Reach a vllm control-file gateway. Never print the bearer or listing args."""
-    import httpx
-
     from atomics.inference import load_control_file, overlay_vllm_api_key
     from atomics.validation import validate_endpoint_url
 
@@ -110,11 +131,10 @@ def _probe_vllm_gateway(console: Console, settings: AtomicsSettings, url: str) -
     )
     headers = {"Authorization": f"Bearer {key}"} if key else None
     try:
-        response = httpx.get(
+        response = _doctor_get(
             f"{base.rstrip('/')}/models",
             timeout=5,
             headers=headers,
-            follow_redirects=False,
         )
         if response.status_code == 401:
             console.print(
@@ -138,14 +158,10 @@ def _probe_vllm_gateway(console: Console, settings: AtomicsSettings, url: str) -
 
 def _warn_cpu_offload(console: Console, ollama_host: str) -> None:
     """Name each loaded model not fully in VRAM: a GPU run on CPU is hours slower."""
-    import httpx
-
     from atomics.benchmark.labcompare import vram_fit_from_ps
 
     try:
-        ps = httpx.get(
-            f"{ollama_host.rstrip('/')}/api/ps", timeout=5, follow_redirects=False
-        ).json()
+        ps = _doctor_get(f"{ollama_host.rstrip('/')}/api/ps", timeout=5).json()
         loaded = [str(m["name"]) for m in ps.get("models", [])]
     except Exception:
         return
@@ -261,11 +277,9 @@ def run_doctor(settings: AtomicsSettings | None = None) -> int:
     else:
         console.print(f"[dim]Ollama endpoint:[/dim] {escape(ollama_host)}")
     try:
-        import httpx
-
         if not ollama_host:
             raise ValueError("unusable")
-        r = httpx.get(f"{ollama_host.rstrip('/')}/api/tags", timeout=5, follow_redirects=False)
+        r = _doctor_get(f"{ollama_host.rstrip('/')}/api/tags", timeout=5)
         models = r.json().get("models", [])
         names = [escape(str(m["name"])) for m in models[:5]]
         ollama_reachable = True

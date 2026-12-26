@@ -12,10 +12,15 @@
 
 ### Security
 - Extend connect-time DNS/IP SSRF pinning (`safe_httpx_transport` /
-  `safe_async_httpx_transport`) to the remaining configurable-host HTTP
-  clients: `WorkerClient` (`atomics/distributed/worker_client.py`),
+  `safe_async_httpx_transport`) across every remaining `httpx` client in
+  `atomics/` — `WorkerClient` (`atomics/distributed/worker_client.py`),
   `AtomicsApiClient` (`atomics/mcp/client.py`, when no custom `transport` is
-  injected), and `labcompare` `/api/ps` probes (`atomics/commands/labcompare.py`).
+  injected), `labcompare` `/api/ps` probes (`atomics/commands/labcompare.py`),
+  `OAuthPKCEAuth` (`atomics/auth/oauth.py`), `GeminiProvider`
+  (`atomics/providers/gemini.py`), `atomics.doctor._doctor_get`
+  (`atomics/doctor.py`), and `OllamaProvider.model_digest_sync`
+  (`atomics/providers/ollama.py`) — and enforce 100% redirect-free, pinned
+  `httpx` coverage via a static AST guard test (`tests/test_ssrf_pinning.py`).
 
 ### Documentation
 - Record the `2026-12-25` 7-model live `v0.35.0` empirical matrix on local

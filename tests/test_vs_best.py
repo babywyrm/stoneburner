@@ -342,7 +342,7 @@ def test_sweep_warns_before_a_cpu_run(monkeypatch, tmp_path) -> None:
             SuiteJobResult(model="a:1b", suite="redblue", ok=True, headline=0.9, vs_best="best")
         ]
 
-    monkeypatch.setattr("httpx.get", get)
+    monkeypatch.setattr("atomics.doctor._doctor_get", get)
     monkeypatch.setattr("atomics.eval.gauntlet.run_gauntlet", fake_gauntlet)
     monkeypatch.setattr(
         "atomics.commands.sweep._make_provider",

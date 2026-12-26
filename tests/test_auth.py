@@ -1373,3 +1373,8 @@ async def test_oauth_token_client_disables_redirects(tmp_path: Path):
         )
     assert seen
     assert seen[0].get("follow_redirects") is False
+    import httpx
+
+    transport = seen[0].get("transport")
+    assert isinstance(transport, httpx.AsyncHTTPTransport)
+    assert type(transport._pool._network_backend).__name__ == "_PinnedAsyncBackend"

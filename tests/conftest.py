@@ -168,7 +168,7 @@ def offline_doctor(monkeypatch: pytest.MonkeyPatch) -> None:
     def _unreachable(*_args: object, **_kwargs: object) -> None:
         raise httpx.ConnectError("offline in tests")
 
-    monkeypatch.setattr(httpx, "get", _unreachable)
+    monkeypatch.setattr("atomics.doctor._doctor_get", _unreachable)
     try:
         import boto3
     except ImportError:

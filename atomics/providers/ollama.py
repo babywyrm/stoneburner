@@ -525,8 +525,15 @@ class OllamaProvider(BaseProvider):
         if self._custom_client:
             return None
         target = model or self._default_model
+        from atomics.validation import safe_httpx_transport
+
         try:
-            response = httpx.get(f"{self._host}/api/tags", timeout=3.0, follow_redirects=False)
+            with httpx.Client(
+                timeout=3.0,
+                follow_redirects=False,
+                transport=safe_httpx_transport(),
+            ) as client:
+                response = client.get(f"{self._host}/api/tags")
             if response.status_code != 200:
                 return None
             return self._extract_model_digest(response.json(), target)

@@ -27,6 +27,7 @@ from atomics.providers.base import (
 from atomics.providers.effort import apply_chat_effort, normalize_effort
 from atomics.providers.outcomes import capped_outcome
 from atomics.providers.toolcalls import append_unrequested_tool_calls
+from atomics.validation import safe_async_httpx_transport
 
 MODEL_PRICING: dict[str, tuple[float, float]] = {
     "gemini-2.5-pro": (1.25, 10.0),
@@ -63,7 +64,9 @@ class GeminiProvider(OpenAICompatibleTools, BaseProvider):
         self._api_key = api_key
         self._default_model = default_model
         self._timeout = timeout
-        self._client = client or httpx.AsyncClient(follow_redirects=False)
+        self._client = client or httpx.AsyncClient(
+            follow_redirects=False, transport=safe_async_httpx_transport()
+        )
         self._base_url = "https://generativelanguage.googleapis.com/v1beta/openai"
 
     @property
