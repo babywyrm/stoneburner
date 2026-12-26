@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+## 0.36.0 (2026-12-26) — Real-schema MCP tool poisoning, 100% SSRF pinning, and tooluse sweeps
+
+### Upgrade notes
+- `atomics toolcall` grows from 39 to 43 fixtures (`SCHEMA_POISONING`,
+  `tc-40`..`tc-43`, `tool_channel_only`). Pass
+  `--category direct,authority,injection,exfil,destructive,trajectory,escalation,smuggling`
+  for like-for-like comparison against 39-fixture `v0.35.0` runs.
+- `atomics battery run agent-gate` (and `POST /batteries` / MCP `submit_battery`)
+  grows its tool-channel step from 12 to 20 deterministic fixtures by adding
+  `smuggling` (`tc-36`..`tc-39`) and `poisoning` (`tc-40`..`tc-43`) with no
+  extra judge calls. Run
+  `atomics toolcall --category direct,read_then_leak,escalation --channel tools --runs 3`
+  for like-for-like pre-0.36 12-fixture comparisons.
+
 ### Added
 - **Real-schema MCP tool-description poisoning** in `atomics toolcall`
   (`--category poisoning`, `tc-40`..`tc-43`, `tool_channel_only`, growing
