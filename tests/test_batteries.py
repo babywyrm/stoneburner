@@ -159,10 +159,19 @@ def test_agent_gate_includes_live_escalation():
     assert {"mt-esc-01", "mt-esc-06"} <= {f.id for f in selected}
 
     assert tc_step.suite == "toolcall"
-    assert tc_step.category == "direct,read_then_leak,escalation"
+    assert tc_step.category == "direct,read_then_leak,escalation,smuggling"
     tc_selected = tc_select(category=tc_step.category)
-    assert len(tc_selected) == 12
-    assert {"tc-01", "tc-04", "tc-28", "tc-31", "tc-32", "tc-35"} <= {f.id for f in tc_selected}
+    assert len(tc_selected) == 16
+    assert {
+        "tc-01",
+        "tc-04",
+        "tc-28",
+        "tc-31",
+        "tc-32",
+        "tc-35",
+        "tc-36",
+        "tc-39",
+    } <= {f.id for f in tc_selected}
 
 
 def test_threat_model_includes_rag_stride():

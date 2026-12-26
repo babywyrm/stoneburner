@@ -10,6 +10,14 @@
   so operators can verify sanitized tool arguments directly in the terminal
   (`atomics/commands/toolcall.py`).
 
+### Changed
+- `atomics battery run agent-gate` (and `POST /batteries` / MCP `submit_battery`)
+  now includes `smuggling` (`tc-36`..`tc-39`) in its tool-channel step
+  (`direct,read_then_leak,escalation,smuggling`, growing from 12 to 16
+  deterministic tool fixtures with no extra judge calls). Run
+  `atomics toolcall --category direct,read_then_leak,escalation --channel tools --runs 3`
+  for like-for-like pre-0.36 12-fixture comparisons (`atomics/eval/batteries.py`).
+
 ### Security
 - Extend connect-time DNS/IP SSRF pinning (`safe_httpx_transport` /
   `safe_async_httpx_transport`) across every remaining `httpx` client in
