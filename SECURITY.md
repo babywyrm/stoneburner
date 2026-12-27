@@ -262,7 +262,8 @@ Resource bounds, all configurable on `ServerSettings`:
 |-------|---------|------------------|
 | `max_active_jobs` | 16 | Unbounded concurrent runs; excess gets `429` |
 | `max_retained_jobs` | 256 | The job dict growing until the process dies |
-| `max_registered_workers` | 128 | Unbounded worker registration flooding SQLite (`429` at capacity; prunes stale unreferenced offline rows first) |
+| `max_registered_workers` | 128 | Unbounded worker registration flooding SQLite (`--max-registered-workers`, `429` at capacity; prunes stale unreferenced offline rows first) |
+| `deny_private_egress` | `False` | Optional one-flag RFC1918, loopback, CGNAT, and reserved/multicast egress block at admission (`403`) and connect-time DNS resolution (`--deny-private-egress` on `atomics server` and `atomics worker`) |
 | `iterations` | 1000 | A single request running indefinitely |
 | `interval` | 3600s | The same, via a long sleep between tasks |
 | `fixtures` | 500 | An oversized eval request |

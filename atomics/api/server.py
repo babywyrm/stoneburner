@@ -4,12 +4,12 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from dataclasses import replace
 from pathlib import Path
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request, Response
 
 from atomics import __version__
 from atomics.api.auth import ApiKeyAuth, NoAuth
@@ -28,6 +28,7 @@ from atomics.distributed import routes as distributed_routes
 from atomics.distributed.auth import WorkerAuth
 from atomics.distributed.coordinator import Coordinator
 from atomics.storage.schema import init_db
+from atomics.validation import deny_private_egress_context
 
 logger = logging.getLogger(__name__)
 
@@ -52,6 +53,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             coordinator.active_job_count(),
             coordinator.active_job_count_for(owner),
         ),
+        deny_private_egress=settings.deny_private_egress,
     )
     app.state.rate_limiter = CallerRateLimiter(settings.max_requests_per_minute_per_caller)
     if settings.no_auth:
@@ -113,6 +115,16 @@ def create_app(
     app.add_middleware(RequestBodyLimitMiddleware, max_bytes=settings.max_request_body_bytes)
     if settings.no_auth:
         app.middleware("http")(loopback_host_middleware)
+    if settings.deny_private_egress:
+
+        @app.middleware("http")
+        async def _deny_private_egress_middleware(
+            request: Request,
+            call_next: Callable[[Request], Awaitable[Response]],
+        ) -> Response:
+            with deny_private_egress_context(True):
+                return await call_next(request)
+
     app.middleware("http")(security_headers_middleware)
     app.middleware("http")(request_log_middleware)
     app.include_router(router)

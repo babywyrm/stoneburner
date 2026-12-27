@@ -1899,3 +1899,118 @@ class TestAccessLogWorkerSpendAndDiscoveryHardening:
 
         with pytest.raises(ValueError, match="max_registered_workers"):
             ServerSettings(db_path=tmp_path / "bad-cap.db", max_registered_workers=0)
+
+    def test_deny_private_egress_blocks_admission_dns_and_worker(self, tmp_path) -> None:
+        """`deny_private_egress` blocks RFC1918/loopback/CGNAT at admission, DNS, and worker."""
+        import socket
+
+        from click.testing import CliRunner
+
+        from atomics.commands.api import server as server_cmd
+        from atomics.commands.worker import worker as worker_cmd
+        from atomics.distributed.models import TaskAssignment
+        from atomics.distributed.worker_runner import execute_assignment
+        from atomics.validation import (
+            deny_private_egress_context,
+            is_private_egress_denied,
+            is_private_or_loopback_endpoint,
+            resolve_safe_addresses,
+        )
+
+        for blocked in (
+            "http://10.0.0.5:11434",
+            "http://192.168.1.20:11434",
+            "http://172.16.0.9:8000",
+            "http://100.64.0.1:8000",
+            "http://127.0.0.1:11434",
+            "http://localhost:11434",
+            "http://api.localhost:8000",
+            "http://[::1]:11434",
+            "http://[::ffff:10.0.0.1]:11434",
+            "http://[fd12::1]:11434",
+        ):
+            assert is_private_or_loopback_endpoint(blocked) is True, blocked
+        assert is_private_or_loopback_endpoint("https://93.184.216.34") is False
+        assert is_private_or_loopback_endpoint("https://api.openai.com") is False
+
+        def _fake_lan_resolver(host: str, port: int, *, type: int = 0):
+            return [
+                (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.216.34", port)),
+                (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("10.0.0.5", port)),
+            ]
+
+        # Default allows RFC1918 (lab boxes); deny_private=True or context rejects it.
+        assert resolve_safe_addresses("lan.example", 80, resolver=_fake_lan_resolver) == (
+            "93.184.216.34",
+            "10.0.0.5",
+        )
+        with pytest.raises(ValueError, match="private or loopback"):
+            resolve_safe_addresses(
+                "lan.example", 80, resolver=_fake_lan_resolver, deny_private=True
+            )
+        assert is_private_egress_denied() is False
+        with deny_private_egress_context(True):
+            assert is_private_egress_denied() is True
+            with pytest.raises(ValueError, match="private or loopback"):
+                resolve_safe_addresses("lan.example", 80, resolver=_fake_lan_resolver)
+        assert is_private_egress_denied() is False
+
+        # API server admission blocks explicit RFC1918 and omitted localhost defaults.
+        app = create_app(
+            ServerSettings(
+                api_keys={"k"},
+                worker_api_keys={"wk"},
+                db_path=tmp_path / "deny-priv.db",
+                deny_private_egress=True,
+            )
+        )
+        headers = {"X-API-Key": "k"}
+        with TestClient(app, base_url="http://127.0.0.1") as tc:
+            r_lan = tc.post(
+                "/api/v1/evals",
+                json={
+                    "suite": "toolcall",
+                    "provider": "ollama",
+                    "host": "http://192.168.1.50:11434",
+                },
+                headers=headers,
+            )
+            assert r_lan.status_code == 403
+            r_default = tc.post(
+                "/api/v1/evals",
+                json={"suite": "toolcall", "provider": "ollama"},
+                headers=headers,
+            )
+            assert r_default.status_code == 403
+            r_dist = tc.post(
+                "/api/v1/distributed/runs",
+                json={
+                    "mode": "split",
+                    "run_request": {"iterations": 1, "host": "http://10.0.0.7:11434"},
+                },
+                headers=headers,
+            )
+            assert r_dist.status_code == 403
+
+        # Worker blocks private/loopback assignment targets.
+        import asyncio
+
+        assignment = TaskAssignment(
+            assignment_id="a-priv",
+            job_id="j-priv",
+            task_spec={
+                "task_name": "quick_question",
+                "prompt": "hi",
+                "host": "http://10.0.0.8:11434",
+            },
+        )
+        with pytest.raises(PermissionError, match="private or loopback"):
+            asyncio.run(execute_assignment(assignment, deny_private_egress=True))
+
+        # CLI flags are exposed on both `atomics server` and `atomics worker`.
+        runner = CliRunner()
+        server_help = runner.invoke(server_cmd, ["--help"]).output
+        assert "--max-registered-workers" in server_help
+        assert "--deny-private-egress" in server_help
+        worker_help = runner.invoke(worker_cmd, ["--help"]).output
+        assert "--deny-private-egress" in worker_help

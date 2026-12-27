@@ -13,6 +13,7 @@ from atomics.validation import (
     AllowedEndpoint,
     is_endpoint_allowed,
     is_metadata_or_link_local_endpoint,
+    is_private_or_loopback_endpoint,
     parse_allowed_endpoint,
 )
 
@@ -81,6 +82,9 @@ class ServerSettings:
     # Optional allowlist of outbound HTTP(S) origins or URL prefixes callers may
     # target via `host`, `judge_host`, battery profiles, or distributed runs.
     allowed_hosts: set[str] | None = None
+    # When True, block outbound RFC1918, loopback, CGNAT, and reserved/multicast
+    # targets both at admission (403) and at connect-time DNS resolution.
+    deny_private_egress: bool = False
     # Remote submission of the `codegen` suite executes model-generated Python on
     # the host; keep it disabled by default unless the operator opts in.
     allow_codegen: bool = False
@@ -162,6 +166,8 @@ class ServerSettings:
         """Validate a caller-supplied outbound endpoint against SSRF and `allowed_hosts`."""
         if url is None:
             return
+        if self.deny_private_egress and is_private_or_loopback_endpoint(url, label=label):
+            raise DisallowedHostError(f"{label} targets a blocked private or loopback address")
         if self._compiled_allowed_hosts is None:
             if is_metadata_or_link_local_endpoint(url, label=label):
                 raise DisallowedHostError(

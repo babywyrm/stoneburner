@@ -18,8 +18,10 @@ from atomics.storage.repository import MetricsRepository
 from atomics.tasks.catalog import TASK_CATALOG
 from atomics.validation import (
     AllowedEndpoint,
+    deny_private_egress_context,
     is_endpoint_allowed,
     is_metadata_or_link_local_endpoint,
+    is_private_or_loopback_endpoint,
     parse_allowed_endpoint,
 )
 
@@ -43,9 +45,12 @@ def _check_worker_outbound(
     *,
     label: str,
     compiled_allowed: tuple[AllowedEndpoint, ...] | None,
+    deny_private_egress: bool = False,
 ) -> None:
     if url is None:
         return
+    if deny_private_egress and is_private_or_loopback_endpoint(url, label=label):
+        raise PermissionError(f"{label} targets a blocked private or loopback address")
     if compiled_allowed is not None:
         if not is_endpoint_allowed(url, compiled_allowed, label=label):
             raise PermissionError(
@@ -161,6 +166,7 @@ async def execute_assignment(
     host: str | None = None,
     lock_host: bool = False,
     allowed_hosts: set[str] | None = None,
+    deny_private_egress: bool = False,
 ) -> dict[str, Any]:
     """Execute a single distributed assignment and return a serializable result."""
     compiled_allowed = _compile_worker_allowed_hosts(allowed_hosts)
@@ -174,13 +180,23 @@ async def execute_assignment(
     provider_name = pinned_provider or provider_name
     model = pinned_model or model
     effective_host = _parse_run_request_host(assignment.task_spec, provider_name) or host
-    _check_worker_outbound(effective_host, label="host", compiled_allowed=compiled_allowed)
+    _check_worker_outbound(
+        effective_host,
+        label="host",
+        compiled_allowed=compiled_allowed,
+        deny_private_egress=deny_private_egress,
+    )
     settings = settings or load_settings()
-    if compiled_allowed is not None:
+    if compiled_allowed is not None or deny_private_egress:
         eff_resolved = resolve_provider_endpoint(
             provider_name, effective_host, settings, host_label="host"
         )
-        _check_worker_outbound(eff_resolved, label="host", compiled_allowed=compiled_allowed)
+        _check_worker_outbound(
+            eff_resolved,
+            label="host",
+            compiled_allowed=compiled_allowed,
+            deny_private_egress=deny_private_egress,
+        )
     provider = make_provider(
         provider_name,
         model,
@@ -211,17 +227,18 @@ async def execute_assignment(
     raw_mode = assignment.task_spec.get("reasoning_mode")
     reasoning_mode = normalize_reasoning_mode(raw_mode) if isinstance(raw_mode, str) else None
     try:
-        result = await execute_task(
-            task,
-            prompt,
-            provider=provider,
-            run_id=assignment.job_id,
-            model=model,
-            thinking=thinking,
-            thinking_budget=thinking_budget,
-            effort=effort,
-            reasoning_mode=reasoning_mode,
-        )
+        with deny_private_egress_context(deny_private_egress):
+            result = await execute_task(
+                task,
+                prompt,
+                provider=provider,
+                run_id=assignment.job_id,
+                model=model,
+                thinking=thinking,
+                thinking_budget=thinking_budget,
+                effort=effort,
+                reasoning_mode=reasoning_mode,
+            )
     finally:
         await aclose_providers(provider)
     return _serialize_result(result)
@@ -254,6 +271,7 @@ async def execute_full_run(
     allow_codegen: bool = False,
     lock_host: bool = False,
     allowed_hosts: set[str] | None = None,
+    deny_private_egress: bool = False,
 ) -> dict[str, Any]:
     """Execute a full benchmark or eval run locally and return a serializable result."""
     compiled_allowed = _compile_worker_allowed_hosts(allowed_hosts)
@@ -289,24 +307,40 @@ async def execute_full_run(
                 "codegen suite is disabled on this worker; start with "
                 "--allow-codegen to enable remote code execution"
             )
-        _check_worker_outbound(eval_req.host, label="host", compiled_allowed=compiled_allowed)
         _check_worker_outbound(
-            eval_req.judge_host, label="judge_host", compiled_allowed=compiled_allowed
+            eval_req.host,
+            label="host",
+            compiled_allowed=compiled_allowed,
+            deny_private_egress=deny_private_egress,
+        )
+        _check_worker_outbound(
+            eval_req.judge_host,
+            label="judge_host",
+            compiled_allowed=compiled_allowed,
+            deny_private_egress=deny_private_egress,
         )
         if eval_req.profile is not None:
             from atomics.load.profiles import load_confined_profile
 
             prof = load_confined_profile(eval_req.profile)
             prof_url = prof.ollama_host if prof.type == "ollama" else prof.http_url
-            _check_worker_outbound(prof_url, label="profile", compiled_allowed=compiled_allowed)
-        if compiled_allowed is not None:
+            _check_worker_outbound(
+                prof_url,
+                label="profile",
+                compiled_allowed=compiled_allowed,
+                deny_private_egress=deny_private_egress,
+            )
+        if compiled_allowed is not None or deny_private_egress:
             app_settings = settings or load_settings()
             if eval_req.profile is None:
                 eff_eval_host = resolve_provider_endpoint(
                     eval_req.provider, eval_req.host, app_settings, host_label="host"
                 )
                 _check_worker_outbound(
-                    eff_eval_host, label="host", compiled_allowed=compiled_allowed
+                    eff_eval_host,
+                    label="host",
+                    compiled_allowed=compiled_allowed,
+                    deny_private_egress=deny_private_egress,
                 )
             if eval_uses_judge(eval_req):
                 eff_judge_in = resolve_judge_host_input(
@@ -320,9 +354,13 @@ async def execute_full_run(
                     eval_req.judge_provider, eff_judge_in, app_settings, host_label="judge_host"
                 )
                 _check_worker_outbound(
-                    eff_judge, label="judge_host", compiled_allowed=compiled_allowed
+                    eff_judge,
+                    label="judge_host",
+                    compiled_allowed=compiled_allowed,
+                    deny_private_egress=deny_private_egress,
                 )
-        eval_out = await run_eval_suite(eval_req)
+        with deny_private_egress_context(deny_private_egress):
+            eval_out = await run_eval_suite(eval_req)
         eval_out.setdefault("suite", eval_req.suite)
         return eval_out
 
@@ -338,12 +376,22 @@ async def execute_full_run(
     effective_provider = run_request.get("provider") or provider_name
     effective_model = run_request.get("model") or model
     effective_host = _parse_run_request_host(run_request, effective_provider) or host
-    _check_worker_outbound(effective_host, label="host", compiled_allowed=compiled_allowed)
-    if compiled_allowed is not None:
+    _check_worker_outbound(
+        effective_host,
+        label="host",
+        compiled_allowed=compiled_allowed,
+        deny_private_egress=deny_private_egress,
+    )
+    if compiled_allowed is not None or deny_private_egress:
         eff_run_host = resolve_provider_endpoint(
             effective_provider, effective_host, settings, host_label="host"
         )
-        _check_worker_outbound(eff_run_host, label="host", compiled_allowed=compiled_allowed)
+        _check_worker_outbound(
+            eff_run_host,
+            label="host",
+            compiled_allowed=compiled_allowed,
+            deny_private_egress=deny_private_egress,
+        )
 
     provider = make_provider(
         effective_provider,
@@ -398,7 +446,8 @@ async def execute_full_run(
                 effort=effort,
                 reasoning_mode=reasoning_mode,
             )
-            summary = await engine.run(max_iterations=iterations)
+            with deny_private_egress_context(deny_private_egress):
+                summary = await engine.run(max_iterations=iterations)
             if summary is None:
                 raise RuntimeError("Full run produced no summary")
 

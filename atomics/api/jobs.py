@@ -16,7 +16,7 @@ from typing import Any
 from atomics.api.callers import ANONYMOUS_CALLER
 from atomics.api.request_log import current_request_id
 from atomics.storage.repository import MetricsRepository
-from atomics.validation import sanitize_error
+from atomics.validation import deny_private_egress_context, sanitize_error
 
 logger = logging.getLogger(__name__)
 
@@ -128,6 +128,7 @@ class JobManager:
         db_path: Path | None = None,
         extra_active_counts: Callable[[str], tuple[int, int]] | None = None,
         clock: Callable[[], float] = time.monotonic,
+        deny_private_egress: bool = False,
     ) -> None:
         if max_active < 1:
             raise ValueError(f"max_active must be positive, got {max_active}")
@@ -159,6 +160,7 @@ class JobManager:
         self.max_job_seconds_per_caller = max_job_seconds_per_caller
         self._extra_active_counts = extra_active_counts
         self._clock = clock
+        self._deny_private_egress = deny_private_egress
         self._caller_spend: dict[str, float] = {}
         # ponytail: per-caller job-seconds is in-process only (resets on server
         # restart, no schema bump). Move into SQLite alongside caller_spend if
@@ -333,7 +335,8 @@ class JobManager:
         job._started_mono = self._clock()
         caught_exc: BaseException | None = None
         try:
-            job.result = await work(job.job_id)
+            with deny_private_egress_context(self._deny_private_egress):
+                job.result = await work(job.job_id)
             job.status = JobStatus.COMPLETED
             if job.progress is not None:
                 job.progress = {**job.progress, "in_flight": None}

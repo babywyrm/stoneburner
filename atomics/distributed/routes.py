@@ -228,7 +228,7 @@ def _check_distributed_hosts(request: Request, payload: DistributedRunRequest) -
                 raise HTTPException(
                     status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)
                 ) from exc
-        if settings.allowed_hosts is not None and not has_profile:
+        if (settings.allowed_hosts is not None or settings.deny_private_egress) and not has_profile:
             raw_provider = mapping.get("provider")
             eff_provider = (
                 raw_provider.strip().lower()
@@ -310,7 +310,11 @@ def _validate_distributed_eval_request(
         )
 
     settings = request.app.state.settings
-    if eval_uses_judge(parsed) and settings.allowed_hosts is not None and not parsed.judge_host:
+    if (
+        eval_uses_judge(parsed)
+        and (settings.allowed_hosts is not None or settings.deny_private_egress)
+        and not parsed.judge_host
+    ):
         fallback_judge_host = resolve_judge_host_input(
             parsed.provider,
             parsed.host,

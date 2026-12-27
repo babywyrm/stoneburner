@@ -100,12 +100,26 @@ from rich.markup import escape
     help="Optional sliding-window requests-per-minute ceiling per API key.",
 )
 @click.option(
+    "--max-registered-workers",
+    default=128,
+    show_default=True,
+    type=int,
+    help="Maximum live registered distributed workers before returning 429.",
+)
+@click.option(
     "--allowed-host",
     "--allowed-hosts",
     "allowed_hosts",
     multiple=True,
     help="Allowlisted outbound inference/judge origin or URL prefix "
     "(repeatable or comma-separated). Rejects non-matching caller hosts with 403.",
+)
+@click.option(
+    "--deny-private-egress",
+    is_flag=True,
+    default=False,
+    help="Block outbound RFC1918, loopback, CGNAT, and reserved/multicast targets "
+    "at admission (403) and connect-time DNS resolution.",
 )
 @click.option(
     "--allow-codegen",
@@ -130,7 +144,9 @@ def server(
     max_caller_job_seconds: float | None,
     max_request_bytes: int,
     max_caller_rpm: int | None,
+    max_registered_workers: int,
     allowed_hosts: tuple[str, ...],
+    deny_private_egress: bool,
     allow_codegen: bool,
 ) -> None:
     """Run the atomics API server."""
@@ -168,12 +184,14 @@ def server(
             db_path=db_path or ServerSettings().db_path,
             max_active_jobs=max_active_jobs,
             max_retained_jobs=max_retained_jobs,
+            max_registered_workers=max_registered_workers,
             max_active_jobs_per_caller=max_active_jobs_per_caller,
             max_spend_usd_per_caller=max_caller_spend_usd,
             max_job_seconds_per_caller=max_caller_job_seconds,
             max_request_body_bytes=max_request_bytes,
             max_requests_per_minute_per_caller=max_caller_rpm,
             allowed_hosts=allowed_set,
+            deny_private_egress=deny_private_egress,
             allow_codegen=allow_codegen,
         )
     except ValueError as exc:

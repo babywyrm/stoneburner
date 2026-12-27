@@ -16,6 +16,16 @@
   `atomics/eval/toolcall/fixtures.py`, `atomics/eval/toolcall/runner.py`).
 
 ### Security
+- Add `--deny-private-egress` on `atomics server` and `atomics worker` plus
+  `--max-registered-workers` on `atomics server`: blocks RFC1918, loopback,
+  `localhost`, CGNAT (`100.64.0.0/10`), and reserved/multicast targets both at
+  admission (`403` / `PermissionError`, including omitted local provider
+  defaults) and at connect-time DNS resolution via scoped
+  `deny_private_egress_context()` (`atomics/validation.py`,
+  `atomics/api/config.py`, `atomics/api/jobs.py`, `atomics/api/server.py`,
+  `atomics/api/routes.py`, `atomics/distributed/routes.py`,
+  `atomics/distributed/worker_runner.py`, `atomics/distributed/worker_client.py`,
+  `atomics/commands/api.py`, `atomics/commands/worker.py`).
 - Tighten distributed coordinator bounds against compromised worker keys:
   default `Coordinator.cap_assignment_spend()` to
   `DEFAULT_DISTRIBUTED_BUDGET_USD` (`$10.0`, matching `EvalRequest`'s API

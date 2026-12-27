@@ -46,6 +46,7 @@ class WorkerClient:
         allow_codegen: bool = False,
         lock_host: bool = False,
         allowed_hosts: set[str] | None = None,
+        deny_private_egress: bool = False,
     ) -> None:
         self.coordinator_url = validate_endpoint_url(coordinator_url, label="coordinator")
         self.api_key = api_key
@@ -62,6 +63,7 @@ class WorkerClient:
         self._allow_codegen = allow_codegen
         self._lock_host = lock_host
         self._allowed_hosts = allowed_hosts
+        self._deny_private_egress = deny_private_egress
         self._worker_id: str | None = None
         self._shutdown = asyncio.Event()
         self._client = httpx.AsyncClient(
@@ -112,6 +114,7 @@ class WorkerClient:
                     allow_codegen=self._allow_codegen,
                     lock_host=self._lock_host,
                     allowed_hosts=self._allowed_hosts,
+                    deny_private_egress=self._deny_private_egress,
                 )
             elif self._executor is execute_assignment:
                 result = await execute_assignment(
@@ -121,6 +124,7 @@ class WorkerClient:
                     host=self._host,
                     lock_host=self._lock_host,
                     allowed_hosts=self._allowed_hosts,
+                    deny_private_egress=self._deny_private_egress,
                 )
             else:
                 result = await self._executor(

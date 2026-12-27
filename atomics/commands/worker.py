@@ -45,6 +45,12 @@ from atomics.distributed.worker_client import WorkerClient
     ),
 )
 @click.option(
+    "--deny-private-egress",
+    is_flag=True,
+    default=False,
+    help="Block outbound RFC1918, loopback, CGNAT, and reserved/multicast assignment targets.",
+)
+@click.option(
     "--allow-codegen",
     is_flag=True,
     default=False,
@@ -61,6 +67,7 @@ def worker(
     host: str | None,
     lock_host: bool,
     allowed_hosts: tuple[str, ...],
+    deny_private_egress: bool,
     allow_codegen: bool,
 ) -> None:
     """Start a distributed worker process."""
@@ -91,6 +98,7 @@ def worker(
             allow_codegen=allow_codegen,
             lock_host=lock_host,
             allowed_hosts=allowed_set,
+            deny_private_egress=deny_private_egress,
         )
     except ValueError as exc:
         raise click.BadParameter(str(exc)) from exc

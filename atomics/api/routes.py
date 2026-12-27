@@ -128,9 +128,10 @@ def _check_provider_hosts(
     judge_provider: str = "ollama",
     judge_host: str | None = None,
 ) -> None:
-    """Enforce `allowed_hosts` against both explicit and default/vendor endpoints."""
+    """Enforce `allowed_hosts` / `deny_private_egress` against explicit and default endpoints."""
     _check_payload_hosts(request, ("host", host), ("judge_host", judge_host))
-    if request.app.state.settings.allowed_hosts is None:
+    settings = request.app.state.settings
+    if settings.allowed_hosts is None and not settings.deny_private_egress:
         return
     from atomics.providers.factory import ProviderConfigError, resolve_provider_endpoint
 
@@ -321,7 +322,10 @@ async def start_battery(
         )
     except KeyError:
         steps = ()
-    if request.app.state.settings.allowed_hosts is not None:
+    if (
+        request.app.state.settings.allowed_hosts is not None
+        or request.app.state.settings.deny_private_egress
+    ):
         needs_judge = needs_judge or any(s.suite in JUDGED_SUITES for s in steps)
     if payload.profile is None:
         for s in steps:

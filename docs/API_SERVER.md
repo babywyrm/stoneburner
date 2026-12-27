@@ -66,7 +66,13 @@ origins or URL prefixes; non-matching `host`, `judge_host`, eval/battery `profil
 or distributed host overrides are rejected at request admission with `403`.
 Even without `--allowed-hosts`, link-local, unspecified, and cloud-metadata
 addresses (`169.254.0.0/16`, `fe80::/10`, `100.100.100.200`, `fd00:ec2::254`,
-`metadata.google.internal`) are always rejected with `403`. Remote submission of
+`metadata.google.internal`) are always rejected with `403`. On shared or
+cloud-hosted servers that should never reach RFC1918, loopback, or CGNAT
+(`100.64.0.0/10`) targets, pass `--deny-private-egress` to `atomics server`
+(and `atomics worker` for distributed runs) to block private/loopback endpoints
+at both request admission (`403`) and connect-time DNS resolution. Bound live
+worker registrations with `--max-registered-workers` (default `128`, returning
+`429` at capacity). Remote submission of
 the `codegen` suite (which executes model-generated Python) is disabled over
 HTTP and distributed dispatch unless `--allow-codegen` is passed to
 `atomics server` (and `atomics worker` for distributed runs).
@@ -459,7 +465,7 @@ Spread benchmark work across multiple worker processes that poll a coordinator (
 
 Every worker endpoint, registration included, requires worker authentication via `X-API-Key` (pluggable `WorkerAuth`; uses the server API keys when auth is enabled). A worker has no id yet at registration, so the worker key is the only credential it can present.
 
-Workers register with `capabilities` (default `["python"]` for the built-in Python worker). The coordinator uses capabilities to route assignments: a task with `runtime` set is only claimed by workers that advertise that capability. A worker with no capabilities is treated as `python` for backwards compatibility. Pass `--lock-host` on `atomics worker` to reject caller-supplied `host`, `judge_host`, `provider`, and `judge_provider` overrides in dispatched assignments (defaulting omitted `judge_provider` to the worker's locked provider), `--allowed-hosts` to restrict outbound endpoints to approved origins/prefixes, and `--allow-codegen` only when the worker is permitted to execute remote `codegen` assignments.
+Workers register with `capabilities` (default `["python"]` for the built-in Python worker). The coordinator uses capabilities to route assignments: a task with `runtime` set is only claimed by workers that advertise that capability. A worker with no capabilities is treated as `python` for backwards compatibility. Pass `--lock-host` on `atomics worker` to reject caller-supplied `host`, `judge_host`, `provider`, and `judge_provider` overrides in dispatched assignments (defaulting omitted `judge_provider` to the worker's locked provider), `--allowed-hosts` to restrict outbound endpoints to approved origins/prefixes, `--deny-private-egress` to block RFC1918/loopback/CGNAT assignment targets while keeping coordinator polling working, and `--allow-codegen` only when the worker is permitted to execute remote `codegen` assignments.
 
 A worker that stops sending heartbeats for 120 seconds is marked offline. It is then excluded from new fleet runs, and its pinned work is failed rather than left for a host that is not coming back. The window is `atomics server --worker-absent-after SECONDS`; raise it above roughly four times your workers' `--heartbeat-interval`, or hosts that are heartbeating exactly as configured will be declared absent and lose their fleet slice.
 
