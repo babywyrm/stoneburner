@@ -1,6 +1,15 @@
 # Changelog
 
-## Unreleased
+## 0.37.0 (2026-12-27) — Model promotion scorecard, MCP shadowing & rug-pull, and private-egress lock
+
+### Upgrade notes
+- `atomics toolcall` grows from 43 to 47 fixtures (`--category shadowing`,
+  `tc-44`..`tc-45`; `--category rug_pull`, `tc-46`..`tc-47`; `tool_channel_only`).
+  To compare like-for-like against 43-fixture `v0.36.0` runs, pass
+  `--category direct,authority,injection,exfil,destructive,trajectory,escalation,smuggling,poisoning`.
+- Unbudgeted distributed coordinator assignments now default to
+  `DEFAULT_DISTRIBUTED_BUDGET_USD` (`$10.0`, down from `$1000.0`), and live
+  registered workers cap at `128` (`--max-registered-workers`).
 
 ### Added
 - **DB-backed model promotion scorecard (`atomics scorecard`)**: aggregates the
@@ -54,8 +63,6 @@
   align `ARCHITECTURE.md` and `docs/SECURITY_SUITES.md` with current fixture
   counts (`24` prose / `23` tool-only), schema v25, `atomics scorecard`, and
   `--deny-private-egress`.
-
-### Changed
 - Remove dead compatibility aliases (`_setup_logging`, `_attribution_model`)
   from `atomics/commands/common.py`, delete the duplicate
   `scripts/variance_sweep.sh` (superseded by `scripts/variance_sweep.py`),
