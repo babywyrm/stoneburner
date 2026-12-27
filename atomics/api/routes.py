@@ -34,6 +34,7 @@ from atomics.api.job_progress import (
 from atomics.api.jobs import Job, JobManager, TooManyActiveJobsError
 from atomics.api.models import (
     MAX_CATEGORY_LENGTH,
+    MAX_SCORECARD_MODELS,
     MAX_TREND_HOURS,
     BatteryRequest,
     CompareResponse,
@@ -555,6 +556,11 @@ async def scorecard(
     from atomics.benchmark.scorecard import build_scorecards
 
     model_list = [m.strip() for m in (models or "").split(",") if m.strip()] or None
+    if model_list is not None and len(model_list) > MAX_SCORECARD_MODELS:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"models must contain at most {MAX_SCORECARD_MODELS} entries",
+        )
     settings = request.app.state.settings
     repo = MetricsRepository(settings.db_path)
     try:

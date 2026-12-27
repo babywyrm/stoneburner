@@ -460,6 +460,23 @@ def test_scorecard_api_mcp_and_repl(tmp_path: Path) -> None:
         assert r_filtered.status_code == 200
         assert [entry["model"] for entry in r_filtered.json()["models"]] == ["safe-api-m"]
 
+        # Model list above MAX_SCORECARD_MODELS is rejected with 400.
+        r_too_many = tc.get(
+            "/api/v1/scorecard",
+            params={"models": ",".join(f"m{i}" for i in range(101))},
+            headers=headers,
+        )
+        assert r_too_many.status_code == 400
+        assert "at most 100" in r_too_many.json()["detail"]
+
+        r_at_cap = tc.get(
+            "/api/v1/scorecard",
+            params={"models": ",".join(f"m{i}" for i in range(100))},
+            headers=headers,
+        )
+        assert r_at_cap.status_code == 200
+        assert len(r_at_cap.json()["models"]) == 100
+
         # Quiet REPL formatter renders concise summary lines.
         formatted = format_scorecard(body)
         assert "scorecard  2" in formatted

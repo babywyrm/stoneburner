@@ -9,12 +9,14 @@ from collections.abc import Collection, Iterable, Iterator, Sequence
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Protocol
+from typing import TYPE_CHECKING, Any, Protocol
 from urllib.parse import urlparse
 
 if TYPE_CHECKING:
     import httpcore
+    import httpcore2
     import httpx
+    import httpx2
 
 
 def validate_endpoint_url(url: str, *, label: str = "URL") -> str:
@@ -393,23 +395,17 @@ def safe_httpx_transport(
     return transport
 
 
-def safe_async_httpx_transport(
+def _make_pinned_async_backend(
+    httpcore_mod: Any,
+    inner: Any,
     *,
     resolver: AddrInfoResolver | None = None,
-    backend: httpcore.AsyncNetworkBackend | None = None,
     deny_private: bool | None = None,
-) -> httpx.AsyncHTTPTransport:
-    """Build an async httpx transport that pins DNS resolution and blocks metadata IPs."""
+) -> Any:
+    """Build an AsyncNetworkBackend that pins DNS resolution and blocks metadata/private IPs."""
     import asyncio
 
-    import httpcore
-    import httpx
-
-    transport = httpx.AsyncHTTPTransport()
-    pool = transport._pool
-    inner = backend if backend is not None else pool._network_backend
-
-    class _PinnedAsyncBackend(httpcore.AsyncNetworkBackend):
+    class _PinnedAsyncBackend(httpcore_mod.AsyncNetworkBackend):  # type: ignore[misc]
         async def connect_tcp(
             self,
             host: str,
@@ -422,7 +418,7 @@ def safe_async_httpx_transport(
                 | tuple[int, int, None, int]
             ]
             | None = None,
-        ) -> httpcore.AsyncNetworkStream:
+        ) -> Any:
             effective_deny = is_private_egress_denied() if deny_private is None else deny_private
             try:
                 addresses = await asyncio.to_thread(
@@ -433,11 +429,11 @@ def safe_async_httpx_transport(
                     deny_private=effective_deny,
                 )
             except ValueError as exc:
-                raise httpcore.ConnectError(str(exc)) from exc
+                raise httpcore_mod.ConnectError(str(exc)) from exc
             except OSError as exc:
-                raise httpcore.ConnectError(f"DNS resolution failed for {host}") from exc
+                raise httpcore_mod.ConnectError(f"DNS resolution failed for {host}") from exc
 
-            last_exc: httpcore.ConnectError | httpcore.ConnectTimeout | None = None
+            last_exc: Exception | None = None
             for ip in addresses:
                 try:
                     return await inner.connect_tcp(
@@ -447,7 +443,7 @@ def safe_async_httpx_transport(
                         local_address=local_address,
                         socket_options=socket_options,
                     )
-                except (httpcore.ConnectError, httpcore.ConnectTimeout) as exc:
+                except (httpcore_mod.ConnectError, httpcore_mod.ConnectTimeout) as exc:
                     last_exc = exc
             assert last_exc is not None  # addresses is non-empty
             raise last_exc
@@ -462,7 +458,7 @@ def safe_async_httpx_transport(
                 | tuple[int, int, None, int]
             ]
             | None = None,
-        ) -> httpcore.AsyncNetworkStream:
+        ) -> Any:
             return await inner.connect_unix_socket(
                 path=path, timeout=timeout, socket_options=socket_options
             )
@@ -470,8 +466,45 @@ def safe_async_httpx_transport(
         async def sleep(self, seconds: float) -> None:
             await inner.sleep(seconds)
 
-    pool._network_backend = _PinnedAsyncBackend()
+    return _PinnedAsyncBackend()
+
+
+def safe_async_httpx_transport(
+    *,
+    resolver: AddrInfoResolver | None = None,
+    backend: httpcore.AsyncNetworkBackend | None = None,
+    deny_private: bool | None = None,
+) -> httpx.AsyncHTTPTransport:
+    """Build an async httpx transport that pins DNS resolution and blocks metadata IPs."""
+    import httpcore
+    import httpx
+
+    transport = httpx.AsyncHTTPTransport()
+    pool = transport._pool
+    inner = backend if backend is not None else pool._network_backend
+    pool._network_backend = _make_pinned_async_backend(
+        httpcore, inner, resolver=resolver, deny_private=deny_private
+    )
     return transport
+
+
+def safe_async_httpx2_client(
+    *,
+    resolver: AddrInfoResolver | None = None,
+    backend: httpcore2.AsyncNetworkBackend | None = None,
+    deny_private: bool | None = None,
+) -> httpx2.AsyncClient:
+    """Build a non-redirecting async httpx2 client with DNS pinning for OpenAI/Anthropic SDKs."""
+    import httpcore2
+    import httpx2
+
+    transport = httpx2.AsyncHTTPTransport()
+    pool = transport._pool
+    inner = backend if backend is not None else pool._network_backend
+    pool._network_backend = _make_pinned_async_backend(
+        httpcore2, inner, resolver=resolver, deny_private=deny_private
+    )
+    return httpx2.AsyncClient(follow_redirects=False, transport=transport)
 
 
 def parse_allowed_endpoint(url: str, *, label: str = "endpoint") -> AllowedEndpoint:

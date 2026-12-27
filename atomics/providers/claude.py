@@ -77,7 +77,12 @@ class ClaudeProvider(BaseProvider):
                     "anthropic is required for the Claude provider. "
                     "Install with: uv sync --extra claude"
                 ) from exc
-            client = anthropic.AsyncAnthropic(api_key=api_key)
+            from atomics.validation import safe_async_httpx2_client
+
+            client = anthropic.AsyncAnthropic(
+                api_key=api_key,
+                http_client=safe_async_httpx2_client(),
+            )
         self._client = client
         self._default_model = default_model
 

@@ -14,6 +14,21 @@
   `atomics/api/models.py`, `atomics/mcp/client.py`, `atomics/mcp/server.py`,
   `atomics/repl/dispatch.py`, `atomics/repl/display.py`).
 
+### Security
+- Route `OpenAIProvider` and `ClaudeProvider` through
+  `safe_async_httpx2_client()` (`follow_redirects=False` + connect-time DNS
+  pinning blocking metadata and `--deny-private-egress` targets), closing the
+  last two SDK-default HTTP clients (`atomics/validation.py`,
+  `atomics/providers/openai.py`, `atomics/providers/claude.py`).
+- Cap parsed `models` on `GET /api/v1/scorecard` at `MAX_SCORECARD_MODELS`
+  (`100`, returning `400` if exceeded) to bound SQLite `IN (?, ...)` parameter
+  counts (`atomics/api/routes.py`, `atomics/api/models.py`).
+
+### Fixed
+- Wire `generate_chat` on `_make_provider()` in `tests/test_adversarial.py`,
+  eliminating 12 unawaited-coroutine `RuntimeWarning`s and verifying real turn
+  text in multi-turn escalation tests.
+
 ## 0.37.0 (2026-12-27) — Model promotion scorecard, MCP shadowing & rug-pull, and private-egress lock
 
 ### Upgrade notes

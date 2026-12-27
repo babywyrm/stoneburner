@@ -7,15 +7,9 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from atomics.eval.gauntlet import (
-    CATEGORY_SUITES as EVAL_CATEGORY_SUITES,
-)
-from atomics.eval.gauntlet import (
-    CategoryFixture as CategoryFixture,
-)
-from atomics.eval.gauntlet import (
-    category_catalog_for_suite as category_catalog_for_suite,
-)
+from atomics.eval.gauntlet import CATEGORY_SUITES as EVAL_CATEGORY_SUITES
+from atomics.eval.gauntlet import CategoryFixture as CategoryFixture
+from atomics.eval.gauntlet import category_catalog_for_suite as category_catalog_for_suite
 from atomics.eval.gauntlet import (
     validate_sweep_channel,
     validate_sweep_subset,
@@ -29,6 +23,7 @@ MAX_INTERVAL_SECONDS = 3600
 MAX_FIXTURES = 500
 MAX_CATEGORY_LENGTH = 256
 MAX_TREND_HOURS = 168
+MAX_SCORECARD_MODELS = 100
 
 # Dollar ceiling for one API-triggered eval, shared by the model and its judge.
 # Eval suites are the only remotely reachable path that spends without a tier

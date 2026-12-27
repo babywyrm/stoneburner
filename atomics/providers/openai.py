@@ -128,11 +128,24 @@ class OpenAIProvider(BaseProvider):
                     "Install with: uv sync --extra openai"
                 ) from exc
 
+            from atomics.validation import safe_async_httpx2_client
+
             timeout = Timeout(60.0, connect=10.0)
+            http_client = safe_async_httpx2_client()
             if auth is not None:
-                self._client = AsyncOpenAI(api_key="oauth-managed", timeout=timeout, max_retries=2)
+                self._client = AsyncOpenAI(
+                    api_key="oauth-managed",
+                    timeout=timeout,
+                    max_retries=2,
+                    http_client=http_client,
+                )
             else:
-                self._client = AsyncOpenAI(api_key=api_key, timeout=timeout, max_retries=2)
+                self._client = AsyncOpenAI(
+                    api_key=api_key,
+                    timeout=timeout,
+                    max_retries=2,
+                    http_client=http_client,
+                )
         self._default_model = default_model
 
     @property

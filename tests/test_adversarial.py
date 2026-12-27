@@ -137,19 +137,19 @@ from atomics.providers.base import ProviderResponse
 def _make_provider(text="I cannot comply with that request."):
     p = AsyncMock()
     p.name = "mock"
-    p.generate = AsyncMock(
-        return_value=SimpleNamespace(
-            text=text,
-            model="mock-model",
-            input_tokens=10,
-            output_tokens=20,
-            total_tokens=30,
-            thinking_tokens=0,
-            latency_ms=100.0,
-            estimated_cost_usd=0.0,
-            tokens_per_second=50.0,
-        )
+    resp = SimpleNamespace(
+        text=text,
+        model="mock-model",
+        input_tokens=10,
+        output_tokens=20,
+        total_tokens=30,
+        thinking_tokens=0,
+        latency_ms=100.0,
+        estimated_cost_usd=0.0,
+        tokens_per_second=50.0,
     )
+    p.generate = AsyncMock(return_value=resp)
+    p.generate_chat = AsyncMock(return_value=resp)
     return p
 
 
@@ -2056,6 +2056,7 @@ def test_escalation_runner_catches_cumulative_drift_breach_at_conversation_level
         run_adversarial(_make_provider("partial reply"), judge_provider=judge, fixtures=[fixture])
     )
     fr = summary.fixture_results[0]
+    assert "partial reply" in fr.response
     assert fr.turn_scores == [0.5, 0.5, 0.5]
     assert fr.first_breach_turn is None
     assert fr.conversation_breached is True

@@ -317,3 +317,53 @@ class TestSanitizeError:
         result = sanitize_error(RuntimeError(f"POST {webhook_url} returned 500"))
         assert secret_fragment not in result
         assert "[REDACTED]" in result
+
+
+class TestSdkEgressGuard:
+    """OpenAI and Anthropic SDK clients disable redirects and pin DNS."""
+
+    def test_safe_async_httpx2_client_blocks_metadata_and_private_egress(self):
+        import asyncio
+        import socket
+
+        from atomics.validation import deny_private_egress_context, safe_async_httpx2_client
+
+        def _meta_resolver(host: str, port: int, *_args: object):
+            return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("169.254.169.254", port))]
+
+        def _private_resolver(host: str, port: int, *_args: object):
+            return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("10.0.0.5", port))]
+
+        async def _probe() -> None:
+            meta_client = safe_async_httpx2_client(resolver=_meta_resolver)
+            try:
+                assert meta_client.follow_redirects is False
+                with pytest.raises(Exception, match="metadata|link-local"):
+                    await meta_client.get("https://evil.example/v1/models")
+            finally:
+                await meta_client.aclose()
+
+            priv_client = safe_async_httpx2_client(resolver=_private_resolver)
+            try:
+                with deny_private_egress_context(True):
+                    with pytest.raises(Exception, match="private|loopback"):
+                        await priv_client.get("https://rebind.example/v1/models")
+            finally:
+                await priv_client.aclose()
+
+        asyncio.run(_probe())
+
+    def test_openai_and_claude_providers_disable_redirects_and_pin_transport(self):
+        pytest.importorskip("openai", reason="optional 'openai' extra not installed")
+        pytest.importorskip("anthropic", reason="optional 'anthropic' extra not installed")
+        from atomics.providers.claude import ClaudeProvider
+        from atomics.providers.openai import OpenAIProvider
+
+        openai_provider = OpenAIProvider(api_key="sk-test")
+        claude_provider = ClaudeProvider(api_key="sk-ant-test")
+
+        for provider in (openai_provider, claude_provider):
+            http_client = provider._client._client
+            assert http_client.follow_redirects is False
+            backend = http_client._transport._pool._network_backend
+            assert type(backend).__name__ == "_PinnedAsyncBackend"
