@@ -125,6 +125,7 @@ keyed server returns `404` for them.
 | GET | `/api/v1/models` | List Ollama or vLLM tags (`?provider=&host=`; upstream HTTP/JSON failures return sanitized `502`) |
 | POST | `/api/v1/provider-test` | Health + fixed 2+2 generate (spends a few tokens). `think` is true when the visible answer is empty and thinking tokens/text are present |
 | GET | `/api/v1/compare` | Compare providers/models |
+| GET | `/api/v1/scorecard` | Side-by-side model promotion scorecard from latest `complete` runs |
 | GET | `/api/v1/reports/recent-runs` | Recent run report |
 | GET | `/api/v1/reports/trends` | Hourly token/cost series (`?hours=1..168`) |
 | GET | `/api/v1/runs/{run_id}` | One persisted run and sanitized fixtures |

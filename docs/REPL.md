@@ -32,7 +32,7 @@ Plus `set`, `show`, `wait [--verbose] [JOB_ID]`, `help`, `exit`.
 `submit_*` prints a quiet headline and the `job_id` (and remembers it).
 `--verbose` keeps the full JSON. `list_jobs`, `list_models`,
 `list_workers`, `list_distributed_runs`, `provider_test`, `get_run`,
-`recent_runs`, `compare`, and `trends` are quiet the same way; `--verbose`
+`recent_runs`, `compare`, `scorecard`, and `trends` are quiet the same way; `--verbose`
 keeps JSON. `submit_distributed_run` accepts JSON objects on
 `--run_request` / `--eval_request` and `key=value` pairs (or JSON) on
 `--worker_selector`. Type `wait` once: it polls every 2s (using

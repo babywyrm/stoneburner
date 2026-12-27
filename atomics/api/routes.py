@@ -49,6 +49,7 @@ from atomics.api.models import (
     ReadinessResponse,
     ReportResponse,
     RunRequest,
+    ScorecardResponse,
     SoakRequest,
     StressRequest,
     SweepRequest,
@@ -538,6 +539,32 @@ async def compare(
             group_by=by,
         )
         return CompareResponse(by=by, rows=rows)
+    finally:
+        repo.close()
+
+
+@router.get("/scorecard", response_model=ScorecardResponse)
+async def scorecard(
+    request: Request,
+    models: str | None = Query(default=None, max_length=2048),
+    provider: str | None = Query(default=None, max_length=64),
+    since_hours: float | None = Query(default=None, gt=0, le=87_600),
+    _: None = Depends(require_auth),
+) -> ScorecardResponse:
+    """Side-by-side model promotion scorecard from latest complete SQLite runs."""
+    from atomics.benchmark.scorecard import build_scorecards
+
+    model_list = [m.strip() for m in (models or "").split(",") if m.strip()] or None
+    settings = request.app.state.settings
+    repo = MetricsRepository(settings.db_path)
+    try:
+        cards = build_scorecards(
+            repo,
+            models=model_list,
+            provider=provider,
+            since_hours=since_hours,
+        )
+        return ScorecardResponse(models=[card.to_dict() for card in cards])
     finally:
         repo.close()
 

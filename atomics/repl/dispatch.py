@@ -19,6 +19,7 @@ from atomics.repl.display import (
     format_models_list,
     format_provider_test,
     format_recent_runs,
+    format_scorecard,
     format_submitted,
     format_trends,
     format_workers_list,
@@ -29,14 +30,14 @@ from atomics.repl.wait import wait_for_job
 
 HELP_TEXT = """\
 Session: set, show, help, exit
-Read:    health, list_models, list_jobs, get_job, get_run, compare, recent_runs,
-         trends, list_workers, get_distributed_run, list_distributed_runs
+Read:    health, list_models, list_jobs, get_job, get_run, compare, scorecard,
+         recent_runs, trends, list_workers, get_distributed_run, list_distributed_runs
 Spend:   provider_test, submit_run, submit_eval, submit_sweep, submit_battery,
          submit_stress, submit_soak, submit_distributed_run
 Poll:    wait [--verbose] [JOB_ID]   one-liners; --verbose adds replies
 Submit:  quiet headline + job id; --verbose keeps the JSON document
 Reads:   list_jobs / list_models / list_workers / list_distributed_runs /
-         provider_test / get_run / recent_runs / compare / trends are quiet;
+         provider_test / get_run / recent_runs / compare / scorecard / trends are quiet;
          --verbose keeps JSON
 
 set KEY [VALUE]   set or clear a session field
@@ -74,6 +75,7 @@ _QUIET_FORMATTERS: dict[str, Callable[[dict[str, Any]], str]] = {
     "recent_runs": format_recent_runs,
     "get_run": format_get_run,
     "compare": format_compare,
+    "scorecard": format_scorecard,
     "trends": format_trends,
 }
 _QUIET_READS = frozenset(_QUIET_FORMATTERS)
@@ -86,6 +88,7 @@ _VERBS: dict[str, tuple[str, frozenset[str], str | None]] = {
     "get_job": ("get_job", frozenset(), "job_id"),
     "get_run": ("get_run", frozenset(), "run_id"),
     "compare": ("compare", frozenset({"by", "since_hours", "tier", "category"}), None),
+    "scorecard": ("scorecard", frozenset({"models", "provider", "since_hours"}), None),
     "recent_runs": ("recent_runs", frozenset({"limit"}), None),
     "trends": ("trends", frozenset({"hours"}), None),
     "list_workers": ("list_workers", frozenset(), None),

@@ -529,6 +529,10 @@ class CompareResponse(BaseModel):
     rows: list[dict[str, object]]
 
 
+class ScorecardResponse(BaseModel):
+    models: list[dict[str, object]]
+
+
 class ReportResponse(BaseModel):
     runs: list[dict[str, object]]
 

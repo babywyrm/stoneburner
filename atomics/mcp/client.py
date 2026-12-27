@@ -420,6 +420,24 @@ class AtomicsApiClient:
             params["category"] = category
         return self._request("GET", "/compare", params=params)
 
+    def scorecard(
+        self,
+        *,
+        models: list[str] | None = None,
+        provider: str | None = None,
+        since_hours: float | None = None,
+    ) -> Any:
+        params: dict[str, Any] = {}
+        if models:
+            cleaned = [m.strip() for m in models if m.strip()]
+            if cleaned:
+                params["models"] = ",".join(cleaned)
+        if provider is not None:
+            params["provider"] = provider
+        if since_hours is not None:
+            params["since_hours"] = since_hours
+        return self._request("GET", "/scorecard", params=params)
+
     def recent_runs(self, *, limit: int = 10) -> Any:
         return self._request("GET", "/reports/recent-runs", params={"limit": limit})
 

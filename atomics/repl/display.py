@@ -357,6 +357,33 @@ def format_compare(body: dict[str, Any]) -> str:
     return "\n".join(lines) + "\n"
 
 
+def format_scorecard(body: dict[str, Any]) -> str:
+    models = body.get("models") or []
+    lines = [f"scorecard  {len(models)}"]
+    for entry in models:
+        if not isinstance(entry, dict):
+            continue
+        model = _clean_line(entry.get("model") or "-")
+        verdict = _clean_line(entry.get("verdict") or "-")
+        raw_suites = entry.get("suites")
+        suites = raw_suites if isinstance(raw_suites, dict) else {}
+        parts: list[str] = []
+        for suite_name in (
+            "toolcall",
+            "adversarial",
+            "refusal",
+            "tooluse",
+            "codereview",
+            "redblue",
+        ):
+            suite_data = suites.get(suite_name)
+            if isinstance(suite_data, dict) and isinstance(suite_data.get("headline"), int | float):
+                parts.append(f"{suite_name}={float(suite_data['headline']) * 100:.1f}%")
+        summary = " ".join(parts) if parts else "no complete suites"
+        lines.append(f"{model}  {verdict}  {summary}")
+    return "\n".join(lines) + "\n"
+
+
 def format_trends(body: dict[str, Any]) -> str:
     rows = body.get("rows") or []
     hours = body.get("hours") or 0

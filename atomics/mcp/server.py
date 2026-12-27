@@ -427,6 +427,20 @@ def build_server(client: AtomicsApiClient | None = None) -> MCPServer:
         return api.compare(by=by, since_hours=since_hours, tier=tier, category=category)
 
     @tool(READ_ONLY)
+    def scorecard(
+        models: list[str] | None = None,
+        provider: str | None = None,
+        since_hours: float | None = None,
+    ) -> Any:
+        """Model promotion scorecard from latest complete SQLite runs across suites.
+
+        Reads already-stored results across toolcall, adversarial, refusal,
+        tooluse, codereview, and redblue and returns Compatibility Vocabulary
+        verdicts without spending tokens.
+        """
+        return api.scorecard(models=models, provider=provider, since_hours=since_hours)
+
+    @tool(READ_ONLY)
     def recent_runs(limit: int = 10) -> Any:
         """List the most recent recorded runs."""
         return api.recent_runs(limit=limit)

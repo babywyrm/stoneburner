@@ -25,6 +25,7 @@ READ_ONLY_TOOLS = {
     "get_job",
     "get_run",
     "compare",
+    "scorecard",
     "recent_runs",
     "trends",
     "list_workers",
@@ -80,6 +81,9 @@ class FakeApi:
 
     def compare(self, **kwargs):
         return self._record("compare", **kwargs)
+
+    def scorecard(self, **kwargs):
+        return self._record("scorecard", **kwargs)
 
     def recent_runs(self, **kwargs):
         return self._record("recent_runs", **kwargs)

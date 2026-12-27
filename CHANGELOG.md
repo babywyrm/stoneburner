@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- Expose `scorecard` across the full remote surface: `GET /api/v1/scorecard`
+  on `atomics server`, read-only `scorecard` MCP tool on `atomics mcp`, and
+  quiet `scorecard` verb on `atomics repl` (`atomics/api/routes.py`,
+  `atomics/api/models.py`, `atomics/mcp/client.py`, `atomics/mcp/server.py`,
+  `atomics/repl/dispatch.py`, `atomics/repl/display.py`).
+
 ## 0.37.0 (2026-12-27) — Model promotion scorecard, MCP shadowing & rug-pull, and private-egress lock
 
 ### Upgrade notes

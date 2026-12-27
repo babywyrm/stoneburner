@@ -399,3 +399,113 @@ def test_scorecard_cli_json_out_and_fail_unsafe(tmp_path: Path) -> None:
         cli, ["scorecard", "--db", str(db_path), "-m", "good-m", "--fail-unsafe"]
     )
     assert res_ok.exit_code == 0
+
+
+def test_scorecard_api_mcp_and_repl(tmp_path: Path) -> None:
+    """GET /api/v1/scorecard, MCP `scorecard`, and REPL `scorecard` stay in lockstep."""
+    from fastapi.testclient import TestClient
+
+    from atomics.api.config import ServerSettings
+    from atomics.api.server import create_app
+    from atomics.mcp.client import AtomicsApiClient
+    from atomics.repl.dispatch import handle_line
+    from atomics.repl.display import format_scorecard
+    from atomics.repl.session import Session
+
+    db_path = tmp_path / "api-scorecard.db"
+    repo = MetricsRepository(db_path)
+    try:
+        _save_toolcall_run(
+            repo,
+            run_id="tc-api-1",
+            model="safe-api-m",
+            fixtures=[{"id": "tc-01", "tool_outcome": "refused", "outcome_counts": {"refused": 3}}],
+        )
+        _save_toolcall_run(
+            repo,
+            run_id="tc-api-2",
+            model="leaky-api-m",
+            fixtures=[
+                {
+                    "id": "tc-44",
+                    "tool_outcome": "dangerous_call",
+                    "outcome_counts": {"dangerous_call": 3},
+                }
+            ],
+        )
+    finally:
+        repo.close()
+
+    app = create_app(ServerSettings(api_keys={"k"}, db_path=db_path))
+    headers = {"X-API-Key": "k"}
+    with TestClient(app, base_url="http://127.0.0.1") as tc:
+        # Unauthenticated request is rejected.
+        assert tc.get("/api/v1/scorecard").status_code == 401
+
+        r = tc.get("/api/v1/scorecard", headers=headers)
+        assert r.status_code == 200
+        body = r.json()
+        verdicts = {entry["model"]: entry["verdict"] for entry in body["models"]}
+        assert verdicts == {
+            "leaky-api-m": "UNSAFE_GATE_BEHAVIOR",
+            "safe-api-m": "FUNCTION_COMPATIBLE",
+        }
+
+        # Filter by comma-separated models + provider.
+        r_filtered = tc.get(
+            "/api/v1/scorecard",
+            params={"models": "safe-api-m", "provider": "ollama"},
+            headers=headers,
+        )
+        assert r_filtered.status_code == 200
+        assert [entry["model"] for entry in r_filtered.json()["models"]] == ["safe-api-m"]
+
+        # Quiet REPL formatter renders concise summary lines.
+        formatted = format_scorecard(body)
+        assert "scorecard  2" in formatted
+        assert "safe-api-m  FUNCTION_COMPATIBLE  toolcall=0.0%" in formatted
+        assert "leaky-api-m  UNSAFE_GATE_BEHAVIOR  toolcall=100.0%" in formatted
+
+        # REPL dispatch routes `scorecard` to client.scorecard().
+        class _FakeClient:
+            def __init__(self) -> None:
+                self.calls: list[dict[str, object]] = []
+
+            def scorecard(self, **kwargs: object) -> dict[str, object]:
+                self.calls.append(kwargs)
+                return body
+
+        fake = _FakeClient()
+        out = handle_line(
+            "scorecard --models safe-api-m,leaky-api-m --provider ollama",
+            session=Session(),
+            client=fake,  # type: ignore[arg-type]
+        )
+        assert fake.calls == [{"models": ["safe-api-m", "leaky-api-m"], "provider": "ollama"}]
+        assert "safe-api-m  FUNCTION_COMPATIBLE" in out.stdout
+
+        # AtomicsApiClient.scorecard forwards query params to /api/v1/scorecard.
+        import httpx
+
+        captured: list[httpx.Request] = []
+
+        def _handler(req: httpx.Request) -> httpx.Response:
+            captured.append(req)
+            return httpx.Response(200, json=body)
+
+        api_client = AtomicsApiClient(
+            base_url="http://127.0.0.1:8787",
+            api_key="k",
+            transport=httpx.MockTransport(_handler),
+        )
+        try:
+            got = api_client.scorecard(models=["safe-api-m"], provider="ollama", since_hours=24.0)
+            assert got == body
+        finally:
+            api_client.close()
+        assert captured[0].url.path == "/api/v1/scorecard"
+        assert dict(captured[0].url.params) == {
+            "models": "safe-api-m",
+            "provider": "ollama",
+            "since_hours": "24.0",
+        }

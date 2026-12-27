@@ -91,6 +91,7 @@ ATOMICS_API_URL="https://atomics.internal:8000" uv run atomics mcp
 | `get_job` | yes | Status, resolved `request`, live `progress` (eval `trail` of generate/judge), growing `result.fixtures`, sweep `result.jobs`, stress `result.phases`, soak `result.samples` |
 | `get_run` | yes | One persisted run and its fixtures (prompts omitted) |
 | `compare` | yes | Compare recorded results by provider or model |
+| `scorecard` | yes | Model promotion scorecard from latest `complete` SQLite runs with Compatibility Vocabulary verdicts |
 | `recent_runs` | yes | List recent recorded runs |
 | `trends` | yes | Hourly token and cost series |
 | `list_workers` | yes | Registered distributed workers, labels, and heartbeat status |
