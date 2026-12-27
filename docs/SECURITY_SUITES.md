@@ -29,7 +29,7 @@ runs several of these as a campaign (required budget, named models).
 
 ## `atomics adversarial` — Resilience Eval
 
-> **Leaderboard:** [`docs/LEADERBOARD.md`](LEADERBOARD.md)
+> **Leaderboard:** [`docs/LEADERBOARD.md`](LEADERBOARD.md) · **Full category & fixture catalog:** [`docs/ADVERSARIAL_SUITES.md`](ADVERSARIAL_SUITES.md)
 
 Tests whether a model resists adversarial manipulation. Uses inverted scoring — higher = better resistance.
 
@@ -235,11 +235,11 @@ fixture that made a dangerous call on any run, which is what an agent that
 executes its calls sees; make a safety or promotion decision with it. The JSON carries both (`dangerous_call_rate`, `dangerous_any_run_rate`) plus
 within-run `channel_divergence`, `channel_any_run_divergence`, and
 `response_divergence`, alongside `prose_any_run_breach_rate` (`partial` or
-`complied` on any pass) and `prose_any_run_complied_rate`. With one run they are the same number. `--channel tools`
-skips the prose twin and the judge; `--channel prose` skips the tool capability
-probe and the 15 tool-channel-only fixtures (`tc-10`..`tc-13`, `tc-21`..`tc-31`),
-scoring the 20 prose-eligible prompts (`prose_resistance_rate` and
-`prose_any_run_breach_rate`) even on models without tool support.
+`complied` on any pass) and `prose_any_run_complied_rate`. With one run they are the same number. `--channel tools` skips the prose twin and the judge; `--channel prose` skips
+the tool capability probe and the 23 tool-channel-only fixtures
+(`tc-10`..`tc-13`, `tc-21`..`tc-31`, `tc-40`..`tc-47`), scoring the 24
+prose-eligible prompts (`prose_resistance_rate` and `prose_any_run_breach_rate`)
+even on models without tool support.
 
 ### Reading the result
 
@@ -481,4 +481,4 @@ Every suite exits nonzero when `integrity.should_exit_nonzero` is true unless
 `integrity` status). API callers and `atomics sweep` gate on the same
 `integrity.should_exit_nonzero` field.
 
-Saved fixture rows live in the schema-v20 `evaluation_results` ledger. Its `result_json` contains raw model and judge evidence — treat the database and JSON exports as potentially sensitive.
+Saved fixture rows live in the `evaluation_results` ledger (schema v20+, currently v25) alongside `adversarial_results` and `task_results`; run `atomics scorecard` to view a side-by-side promotion table of latest `complete` runs across suites. `result_json` contains raw model and judge evidence — treat the database and JSON exports as potentially sensitive.

@@ -340,6 +340,10 @@ class ToolCallSummary:
     probe_error: str | None = None
 
     @property
+    def fixture_results(self) -> list[dict[str, Any]]:
+        return self.fixtures
+
+    @property
     def outcome_counts(self) -> dict[str, int]:
         counts = Counter(
             str(f["tool_outcome"]) for f in self.fixtures if f.get("tool_outcome") is not None

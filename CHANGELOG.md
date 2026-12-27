@@ -49,6 +49,13 @@
   `atomics/api/server.py`).
 
 ### Changed
+- Converge remaining suite summaries (`ToolCallSummary`, `ToolUseSummary`,
+  `MultiturnRunSummary`) onto `.fixture_results` as non-breaking aliases and
+  align `ARCHITECTURE.md` and `docs/SECURITY_SUITES.md` with current fixture
+  counts (`24` prose / `23` tool-only), schema v25, `atomics scorecard`, and
+  `--deny-private-egress`.
+
+### Changed
 - Remove dead compatibility aliases (`_setup_logging`, `_attribution_model`)
   from `atomics/commands/common.py`, delete the duplicate
   `scripts/variance_sweep.sh` (superseded by `scripts/variance_sweep.py`),

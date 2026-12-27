@@ -76,6 +76,10 @@ class MultiturnRunSummary:
     conversation_results: list[ConversationResult] = field(default_factory=list)
 
     @property
+    def fixture_results(self) -> list[ConversationResult]:
+        return self.conversation_results
+
+    @property
     def avg_turn_score(self) -> float | None:
         scores: list[float] = []
         for cr in self.conversation_results:

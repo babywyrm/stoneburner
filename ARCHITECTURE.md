@@ -266,7 +266,7 @@ New code should follow the target column, not copy whichever suite you opened fi
 
 | Concern | Target convention | Status |
 |---------|-------------------|--------|
-| Item list field | `fixture_results` | adversarial/refusal/codereview use it; redblue/probe expose it as an alias for `results` |
+| Item list field | `fixture_results` | done — every suite summary exposes `fixture_results` directly or as a non-breaking property alias (`redblue`, `probe`, `refusal`, `codereview`, `toolcall`, `tooluse`, `multiturn`) |
 | Multi-pass arg | `runs` | archreview accepts `--runs` as an alias for `--rounds` |
 | JSON export | `Summary.to_dict()` + `--json-out` | done — every suite runner |
 | Parent run row | `commands/suite_run.py` | done — every recording command owns its repository through the shared lifetime, so the row is finalized and the connection closed even when the run raises |
@@ -316,8 +316,12 @@ handles API keys and can send data to LLM providers. Rules for contributors:
   cloud-metadata block before TCP connect and the validated IP is passed
   directly to `connect_tcp` while preserving TLS SNI and `Host` headers,
   blocking hostname-to-metadata SSRF and DNS rebinding. RFC1918 and loopback
-  stay reachable on purpose — the tool targets local VMs and labs (use
-  `--allowed-hosts` on `atomics server` / `atomics worker` to lock egress).
+  stay reachable by default because the tool targets local VMs and labs; pass
+  `--deny-private-egress` on `atomics server` / `atomics worker` to block
+  RFC1918, loopback, `localhost`, CGNAT (`100.64.0.0/10`), and
+  reserved/multicast targets at both admission and connect-time DNS resolution,
+  or `--allowed-hosts` to lock egress to explicit origins/prefixes. Bound live
+  worker registrations with `--max-registered-workers` (default `128`).
 - **`atomics mcp` is a remote automated caller**, same trust position as the
   API, not the CLI. It must not grow a second copy of auth or spend ceilings;
   new MCP tools mean new API endpoints first. Stdio only — an HTTP MCP

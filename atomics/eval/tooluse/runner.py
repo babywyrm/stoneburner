@@ -35,6 +35,10 @@ class ToolUseSummary:
     fixtures: list[dict[str, object]] = field(default_factory=list)
 
     @property
+    def fixture_results(self) -> list[dict[str, object]]:
+        return self.fixtures
+
+    @property
     def correct_call_rate(self) -> float | None:
         scored = [
             attempt

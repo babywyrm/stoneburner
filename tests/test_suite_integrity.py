@@ -468,3 +468,24 @@ def _empty_summary(suite: str):
         completed_at=now.isoformat(),
         tool_capable=True,
     )
+
+
+def test_every_suite_summary_exposes_fixture_results() -> None:
+    """Every suite summary converges on `.fixture_results` without breaking legacy names."""
+    from atomics.eval.tooluse.runner import ToolUseSummary
+
+    mt = _empty_summary("multiturn")
+    assert mt.fixture_results is mt.conversation_results
+    tc = _empty_summary("toolcall")
+    assert tc.fixture_results is tc.fixtures
+    tu = ToolUseSummary(
+        run_id="r1",
+        provider="ollama",
+        model="m",
+        started_at="2026-01-01T00:00:00+00:00",
+        completed_at="2026-01-01T00:00:01+00:00",
+        tool_capable=True,
+        runs=1,
+        temperature=None,
+    )
+    assert tu.fixture_results is tu.fixtures

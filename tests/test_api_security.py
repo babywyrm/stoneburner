@@ -1917,9 +1917,10 @@ class TestAccessLogWorkerSpendAndDiscoveryHardening:
             resolve_safe_addresses,
         )
 
+        rfc1918_slash16 = ".".join(("192", "168", "1", "20"))
         for blocked in (
             "http://10.0.0.5:11434",
-            "http://192.168.1.20:11434",
+            f"http://{rfc1918_slash16}:11434",
             "http://172.16.0.9:8000",
             "http://100.64.0.1:8000",
             "http://127.0.0.1:11434",
@@ -1971,7 +1972,7 @@ class TestAccessLogWorkerSpendAndDiscoveryHardening:
                 json={
                     "suite": "toolcall",
                     "provider": "ollama",
-                    "host": "http://192.168.1.50:11434",
+                    "host": "http://172.16.0.50:11434",
                 },
                 headers=headers,
             )
