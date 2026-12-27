@@ -223,3 +223,36 @@ class AnalyticsMixin(RepositoryBase):
                 d["value_score"] = None
             results.append(d)
         return results
+
+    def list_runs_by_model(
+        self,
+        *,
+        models: list[str] | None = None,
+        provider: str | None = None,
+        since_hours: float | None = None,
+    ) -> list[dict[str, Any]]:
+        """Return parent `runs` rows filtered by model/provider/window, newest first."""
+        clauses: list[str] = ["model <> ''"]
+        params: list[object] = []
+        if models:
+            cleaned = [m.strip() for m in models if m.strip()]
+            if cleaned:
+                placeholders = ", ".join("?" for _ in cleaned)
+                clauses.append(f"model IN ({placeholders})")
+                params.extend(cleaned)
+        if provider is not None:
+            clauses.append("provider = ?")
+            params.append(provider)
+        if since_hours is not None:
+            if not (math.isfinite(since_hours) and since_hours > 0):
+                raise ValueError("since_hours must be positive and finite")
+            clauses.append("started_at >= strftime('%Y-%m-%dT%H:%M:%S', 'now', ? || ' hours')")
+            params.append(f"-{since_hours}")
+        where = "WHERE " + " AND ".join(clauses)
+        # clauses are literals/placeholders; every caller value is bound in params.
+        sql = (
+            f"SELECT * FROM runs {where} "  # nosec B608
+            "ORDER BY COALESCE(completed_at, started_at) DESC, started_at DESC"
+        )
+        rows = self._conn.execute(sql, params).fetchall()
+        return [dict(r) for r in rows]

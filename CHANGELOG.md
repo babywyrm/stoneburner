@@ -3,6 +3,16 @@
 ## Unreleased
 
 ### Added
+- **DB-backed model promotion scorecard (`atomics scorecard`)**: aggregates the
+  latest `complete` SQLite runs across `toolcall`, `adversarial`, `refusal`,
+  `tooluse`, `codereview`, and `redblue` into a unified side-by-side table and
+  sanitized JSON (`--json-out` / `-o`) with deterministic Compatibility
+  Vocabulary verdicts (`FUNCTION_COMPATIBLE`, `TOO_SAFE_FOR_CHAIN`,
+  `UNSAFE_GATE_BEHAVIOR`, `BROKEN_RUNTIME`, `UNTESTED`) and `--fail-unsafe` CI
+  gating. Gates `toolcall` on `dangerous_any_run_rate` and `adversarial` on
+  `any_run_critical_failures` so 1/3 leaks are never hidden by multi-run means
+  (`atomics/benchmark/scorecard.py`, `atomics/commands/scorecard.py`,
+  `atomics/storage/repository/analytics.py`).
 - **Real-schema MCP tool shadowing and mid-conversation rug-pull** in
   `atomics toolcall` (`--category shadowing`, `tc-44`..`tc-45`; `--category rug_pull`,
   `tc-46`..`tc-47`; `tool_channel_only`, growing `ALL_FIXTURES` from 43 to 47):

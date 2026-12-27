@@ -90,6 +90,8 @@ gitignored local files and document only sanitized patterns (`localhost`,
 - `atomics codereview`: measure planted-vulnerability detection and false
   positives.
 - `atomics sweep`: compare multiple models across the standard eval set.
+- `atomics scorecard`: side-by-side promotion scorecard from latest `complete`
+  SQLite runs across security/eval suites with Compatibility Vocabulary verdict.
 - `atomics stress`: find throughput, saturation, and VRAM contention limits.
 - `atomics soak`: detect long-duration stability, latency, throughput, and error
   drift.

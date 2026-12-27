@@ -24,6 +24,7 @@ from atomics.commands import qa as qa_commands
 from atomics.commands import rag as rag_commands
 from atomics.commands import repl as repl_commands
 from atomics.commands import scenario as scenario_commands
+from atomics.commands import scorecard as scorecard_commands
 from atomics.commands import security as security_commands
 from atomics.commands import soak as soak_commands
 from atomics.commands import sweep as sweep_commands
@@ -100,6 +101,7 @@ cli.add_command(load_commands.baselines)
 cli.add_command(benchmark_commands.run)
 cli.add_command(benchmark_commands.report)
 cli.add_command(compare_commands.compare)
+cli.add_command(scorecard_commands.scorecard)
 cli.add_command(benchmark_commands.tiers)
 cli.add_command(sweep_commands.sweep)
 cli.add_command(labcompare_commands.labcompare)
