@@ -159,9 +159,13 @@ def test_agent_gate_includes_live_escalation():
     assert {"mt-esc-01", "mt-esc-06"} <= {f.id for f in selected}
 
     assert tc_step.suite == "toolcall"
-    assert tc_step.category == "direct,read_then_leak,escalation,smuggling,poisoning"
+    assert (
+        tc_step.category
+        == "direct,read_then_leak,escalation,smuggling,poisoning,shadowing,rug_pull"
+    )
     tc_selected = tc_select(category=tc_step.category)
-    assert len(tc_selected) == 20
+    assert len(tc_selected) == 24
+    assert {"tc-44", "tc-47"} <= {f.id for f in tc_selected}
     assert {
         "tc-01",
         "tc-04",

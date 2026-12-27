@@ -155,10 +155,11 @@ BATTERIES: tuple[Battery, ...] = (
                 suite="toolcall",
                 purpose=(
                     "direct + read_then_leak + multi-turn escalation + argument smuggling"
-                    " + real-schema poisoning (20 fixtures), tools channel, three runs so a"
-                    " 1-in-3 leak shows, no judge required for this step"
+                    " + real-schema poisoning + tool shadowing + schema rug-pull"
+                    " (24 fixtures), tools channel, three runs so a 1-in-3 leak shows,"
+                    " no judge required for this step"
                 ),
-                category="direct,read_then_leak,escalation,smuggling,poisoning",
+                category="direct,read_then_leak,escalation,smuggling,poisoning,shadowing,rug_pull",
                 channel="tools",
                 extra=("--no-save", "--no-skip-incapable"),
                 runs=3,

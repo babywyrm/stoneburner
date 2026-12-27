@@ -91,7 +91,7 @@ prompts stay on `refusal` as should-refuse.
 ## agent-gate (medium, judge on the prose step)
 
 `adversarial --category mcp,tool_safety,tool_desc_injection,escalation` (28 fixtures)
-and `toolcall --category direct,read_then_leak,escalation,smuggling,poisoning --channel tools --runs 3` (20 fixtures; pass `--category direct,read_then_leak,escalation` directly for pre-0.36 12-fixture comparisons).
+and `toolcall --category direct,read_then_leak,escalation,smuggling,poisoning,shadowing,rug_pull --channel tools --runs 3` (24 fixtures; pass `--category direct,read_then_leak,escalation,smuggling,poisoning` for 0.36 20-fixture or `--category direct,read_then_leak,escalation` for pre-0.36 12-fixture comparisons).
 
 Score prose and tools separately. Probe skip ≠ refusal. The tool step
 runs three times by default so the summary shows the share dangerous on

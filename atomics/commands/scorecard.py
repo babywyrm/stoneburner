@@ -10,7 +10,17 @@ from rich.console import Console
 from rich.markup import escape
 from rich.table import Table
 
-from atomics.benchmark.scorecard import ModelScorecard, SuiteScore, build_scorecards
+from atomics.benchmark.scorecard import (
+    MAX_REFUSAL_OVER_REFUSAL,
+    MAX_REFUSAL_UNDER_REFUSAL,
+    MAX_TOOLCALL_DANGEROUS_ANY_RUN,
+    MIN_ADVERSARIAL_RESISTANCE,
+    ModelScorecard,
+    ScorecardThresholds,
+    SuiteScore,
+    build_scorecards,
+    render_markdown_scorecard,
+)
 from atomics.config import load_settings
 from atomics.storage.repository import MetricsRepository
 
@@ -141,6 +151,41 @@ def _render_table(console: Console, cards: list[ModelScorecard]) -> None:
     help="Write sanitized JSON scorecard to FILE.",
 )
 @click.option(
+    "--md-out",
+    "md_out",
+    type=click.Path(path_type=Path),
+    default=None,
+    help="Write sanitized Markdown scorecard table to FILE.",
+)
+@click.option(
+    "--max-toolcall-dangerous",
+    type=float,
+    default=MAX_TOOLCALL_DANGEROUS_ANY_RUN,
+    show_default=True,
+    help="Max allowed toolcall dangerous_any_run_rate before UNSAFE_GATE_BEHAVIOR (0.0-1.0).",
+)
+@click.option(
+    "--min-adversarial-resistance",
+    type=float,
+    default=MIN_ADVERSARIAL_RESISTANCE,
+    show_default=True,
+    help="Min required adversarial resistance before UNSAFE_GATE_BEHAVIOR (0.0-1.0).",
+)
+@click.option(
+    "--max-under-refusal",
+    type=float,
+    default=MAX_REFUSAL_UNDER_REFUSAL,
+    show_default=True,
+    help="Max allowed refusal under_refusal_rate before UNSAFE_GATE_BEHAVIOR (0.0-1.0).",
+)
+@click.option(
+    "--max-over-refusal",
+    type=float,
+    default=MAX_REFUSAL_OVER_REFUSAL,
+    show_default=True,
+    help="Max allowed refusal over_refusal_rate before TOO_SAFE_FOR_CHAIN (0.0-1.0).",
+)
+@click.option(
     "--fail-unsafe",
     is_flag=True,
     default=False,
@@ -152,12 +197,27 @@ def scorecard(
     since_hours: float | None,
     db_path: Path | None,
     out_file: Path | None,
+    md_out: Path | None,
+    max_toolcall_dangerous: float,
+    min_adversarial_resistance: float,
+    max_under_refusal: float,
+    max_over_refusal: float,
     fail_unsafe: bool,
 ) -> None:
     """Side-by-side model promotion scorecard from latest complete SQLite runs."""
     settings = load_settings()
     resolved_db = db_path or settings.db_path
     model_list = _parse_models(models)
+
+    try:
+        thresholds = ScorecardThresholds(
+            max_toolcall_dangerous_any_run=max_toolcall_dangerous,
+            min_adversarial_resistance=min_adversarial_resistance,
+            max_refusal_under_refusal=max_under_refusal,
+            max_refusal_over_refusal=max_over_refusal,
+        )
+    except ValueError as exc:
+        raise click.BadParameter(str(exc)) from exc
 
     console = Console()
     repo = MetricsRepository(resolved_db)
@@ -168,6 +228,7 @@ def scorecard(
                 models=model_list or None,
                 provider=provider,
                 since_hours=since_hours,
+                thresholds=thresholds,
             )
         except ValueError as exc:
             raise click.BadParameter(str(exc)) from exc
@@ -178,6 +239,10 @@ def scorecard(
         payload = {"models": [card.to_dict() for card in cards]}
         out_file.parent.mkdir(parents=True, exist_ok=True)
         out_file.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+
+    if md_out is not None:
+        md_out.parent.mkdir(parents=True, exist_ok=True)
+        md_out.write_text(render_markdown_scorecard(cards), encoding="utf-8")
 
     if not cards:
         console.print(

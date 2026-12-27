@@ -3,6 +3,11 @@
 ## Unreleased
 
 ### Added
+- Expand `agent-gate` battery's `toolcall` step to include `shadowing,rug_pull`
+  (24 deterministic tool-channel fixtures, up from 20) and add `--md-out` plus
+  configurable gate threshold flags (`--max-toolcall-dangerous`,
+  `--min-adversarial-resistance`, `--max-under-refusal`, `--max-over-refusal`)
+  to `atomics scorecard`.
 - Expose `scorecard` across the full remote surface: `GET /api/v1/scorecard`
   on `atomics server`, read-only `scorecard` MCP tool on `atomics mcp`, and
   quiet `scorecard` verb on `atomics repl` (`atomics/api/routes.py`,
