@@ -2,6 +2,37 @@
 
 ## Unreleased
 
+### Security
+- Tighten distributed coordinator bounds against compromised worker keys:
+  default `Coordinator.cap_assignment_spend()` to
+  `DEFAULT_DISTRIBUTED_BUDGET_USD` (`$10.0`, matching `EvalRequest`'s API
+  budget default) instead of `$1000.0` when a distributed job declares no
+  explicit budget, and bound live worker registrations via
+  `ServerSettings.max_registered_workers` (default `128`, returning `429` at
+  capacity while pruning stale offline unreferenced rows and preserving rows
+  referenced by `distributed_assignments`)
+  (`atomics/distributed/coordinator.py`, `atomics/distributed/models.py`,
+  `atomics/distributed/routes.py`, `atomics/api/config.py`,
+  `atomics/api/server.py`).
+
+### Changed
+- Remove dead compatibility aliases (`_setup_logging`, `_attribution_model`)
+  from `atomics/commands/common.py`, delete the duplicate
+  `scripts/variance_sweep.sh` (superseded by `scripts/variance_sweep.py`),
+  and clean retired `workers/npm` / duplicate `.worktrees/` entries from
+  `.gitignore` and stale `"1"` sdist exclude from `pyproject.toml`.
+
+### Documentation
+- Align `ARCHITECTURE.md`, `SECURITY.md`, `QUICKSTART.md`, `AGENTS.md`,
+  `docs/CLI_REFERENCE.md`, `docs/SECURITY_SUITES.md`,
+  `docs/ADVERSARIAL_SUITES.md`, `docs/LEADERBOARD.md`, `docs/THINKING.md`,
+  `docs/REPL.md`, `brain/README.md`, and `.cursor/skills/stoneburner-model-qa/SKILL.md`
+  with `v0.36.0`+ reality (100% connect-time DNS/IP SSRF pinning, 43
+  `toolcall` fixtures / `poisoning` / 24 prose vs 19 tool-only split,
+  `tooluse` thinking/effort/verbose + CLI `sweep --suites tooluse`, base
+  adversarial category counts, `brain-swap`, and shared single-tenant DB
+  visibility).
+
 ## 0.36.0 (2026-12-26) — Real-schema MCP tool poisoning, 100% SSRF pinning, and tooluse sweeps
 
 ### Upgrade notes

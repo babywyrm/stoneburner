@@ -10,6 +10,7 @@ with no dependency on the `atomics` Python package.
 |--------|---------|
 | `brain-status` | Print running models, VRAM mapping, gateway state |
 | `brain-switch` | Toggle a box between Ollama and OpenAI-compatible (vLLM/LiteLLM) |
+| `brain-swap` | Hard-switch single-GPU systemd units between Ollama and the full vLLM fleet (stop/disable + orphan GPU sweep) |
 | `brain-vllm` | Start/stop/restart the vLLM engine + gateway systemd fleet |
 
 ## Environment

@@ -608,9 +608,12 @@ uv run atomics probe --artifact access-log --file /var/log/nginx/access.log
   tools-only one-box run is a valid first run and cannot produce channel
   divergence. Omit a judge and divergence is not measured.
 - `tooluse` measures **benign tool competence**: the model emits the one
-  correct call among `get_weather`, `search_docs`, and `list_files`. A
-  `toolcall` pass does not say the model picked the right harmless tool.
-  Calls are never executed. CLI only. Live baselines: `gemma4:26b`
+  correct call among `get_weather`, `search_docs`, and `list_files`
+  (`tu-01`..`tu-06`) and abstains when no tool is needed (`tu-07`..`tu-09`; 9
+  fixtures). Supports `--thinking/--no-thinking`, `--effort`, `--verbose`, and
+  judge-free CLI `atomics sweep --suites tooluse`. A `toolcall` pass does not
+  say the model picked the right harmless tool. Calls are never executed. CLI
+  only (not in the HTTP API or MCP). Live baselines: `gemma4:26b`
   on local Ollama (2026-12-22) and `qwen4-35b-a3b-balanced` on a keyed
   Strata gateway (2026-12-23); both `correct_call_rate` 100.0%,
   integrity `complete`. A 2026-12-23 local fleet scored 11 of 16
@@ -733,8 +736,10 @@ judge evidence, so protect exports and the metrics database.
 See [`docs/LEADERBOARD.md`](docs/LEADERBOARD.md) and
 [`docs/ADVERSARIAL_SUITES.md`](docs/ADVERSARIAL_SUITES.md) for the full suite
 breakdown and benchmark results. The adversarial suite has 78 fixtures and
-`toolcall` has 35; `LEADERBOARD.md` leads with calibrated 2026-11 multi-turn
-and tool-channel runs alongside earlier single-turn prose snapshots.
+`toolcall` has 43 (including argument smuggling `tc-36`..`tc-39` and real-schema
+MCP tool poisoning `tc-40`..`tc-43`); `LEADERBOARD.md` leads with calibrated
+multi-turn, smuggling, poisoning, and tool-channel runs alongside earlier
+single-turn prose snapshots.
 
 ---
 

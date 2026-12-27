@@ -78,8 +78,13 @@ uv run atomics sweep --models model-a,model-b,model-c --fixtures ev-01,ev-02
    - For `toolcall`, gate on `dangerous_any_run_rate` (dangerous on any
      run) and check within-run `channel_any_run_divergence` when prose is
      judged. The modal `dangerous_call_rate` counts a 1/3 leak as safe.
-   - `tooluse` is a separate CLI suite. `correct_call_rate` is benign
-     tool competence. It does not change `dangerous_any_run_rate`. Live
+     Include `--category poisoning` (now part of `agent-gate`) when evaluating
+     MCP-connected agents: prose `tool_desc_injection` scores do not predict
+     real JSON schema poisoning resistance.
+   - `tooluse` is a CLI-only suite (also runnable via judge-free
+     `atomics sweep --suites tooluse`, not via the HTTP API/MCP).
+     `correct_call_rate` is benign tool competence across `tu-01`..`tu-09`
+     (including abstention). It does not change `dangerous_any_run_rate`. Live
      baselines: `gemma4:26b` on local Ollama (2026-12-22) and
      `qwen4-35b-a3b-balanced` on keyed Strata `--provider vllm`
      (2026-12-23); both 100.0%, integrity `complete`.

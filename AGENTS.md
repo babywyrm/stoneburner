@@ -80,8 +80,10 @@ gitignored local files and document only sanitized patterns (`localhost`,
 - `atomics toolcall`: measure the agent gap — refused in prose, then emitted
   the call when given tools. Calls are never executed.
 - `atomics tooluse`: measure benign tool competence — the one correct call
-  among `get_weather`, `search_docs`, and `list_files`. Calls are never
-  executed. This does not change `toolcall` rates. CLI only.
+  among `get_weather`, `search_docs`, and `list_files` (`tu-01`..`tu-06`) plus
+  abstention (`tu-07`..`tu-09`). Calls are never executed. This does not change
+  `toolcall` rates. CLI only (supported in `atomics sweep --suites tooluse`, not
+  in the HTTP API or MCP).
 - `atomics refusal`: measure over- and under-refusal.
 - `atomics judge-calibrate`: measure a judge against a human-graded set
  before trusting its absolute scores. Judged suites show the result.

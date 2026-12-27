@@ -129,7 +129,8 @@ never import the command layer.
 ### `commands/` — command boundary
 
 `cli.py` remains the Click root and registers command objects imported from
-`atomics.commands`. New or substantially revised commands belong in a dedicated
+`atomics.commands` (with security suites grouped under
+`atomics/commands/security/cmd_*.py`). New or substantially revised commands belong in a dedicated
 `commands/<name>.py` module; reusable command-layer policy belongs in
 `commands/common.py`. Keep runners independent of Click and Rich so they remain
 directly testable and reusable.
@@ -305,12 +306,18 @@ handles API keys and can send data to LLM providers. Rules for contributors:
   link-local, unspecified, `0.0.0.0/8`, and cloud-metadata IPs across IPv4,
   IPv4-mapped/6to4/Teredo/NAT64/zone-id IPv6, and decimal/hex/octal IPv4
   forms. All such clients set `follow_redirects=False` so a redirect cannot
-  send auth headers to another origin. Provider, inventory, doctor, MCP,
-  worker, OAuth, and load clients do the same. RFC1918 and loopback stay
-  reachable on purpose — the tool targets local VMs and labs. The block
-  inspects literal IPs only; a DNS name resolving to an internal IP is not
-  caught, a deliberate ceiling (resolving would be TOCTOU-racy and breaks
-  the no-network contract).
+  send auth headers to another origin. Provider, inventory, doctor, MCP, worker,
+  OAuth, and load clients do the same,
+  and every `httpx` client in `atomics/` routes through connect-time DNS
+  resolution with IP pinning (`safe_httpx_transport` /
+  `safe_async_httpx_transport` in `atomics/validation.py`), enforced across the
+  whole package by a static AST test (`tests/test_ssrf_pinning.py`). Every
+  resolved A/AAAA record is checked against the link-local, unspecified, and
+  cloud-metadata block before TCP connect and the validated IP is passed
+  directly to `connect_tcp` while preserving TLS SNI and `Host` headers,
+  blocking hostname-to-metadata SSRF and DNS rebinding. RFC1918 and loopback
+  stay reachable on purpose — the tool targets local VMs and labs (use
+  `--allowed-hosts` on `atomics server` / `atomics worker` to lock egress).
 - **`atomics mcp` is a remote automated caller**, same trust position as the
   API, not the CLI. It must not grow a second copy of auth or spend ceilings;
   new MCP tools mean new API endpoints first. Stdio only — an HTTP MCP

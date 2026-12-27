@@ -198,14 +198,15 @@ or URL prefixes via `--allowed-host` / `--allowed-hosts` on `atomics server` and
 `provider` and `judge_provider` to the worker's configured backend). Target
 profile, QA, load (`stress`, `soak`, `scenario`), `probe`, webhook, provider,
 inventory, doctor, MCP, worker, and OAuth HTTP clients disable redirects
-(`follow_redirects=False`). Webhooks, `probe` HTTP connectors, target profiles, QA and load runners
-(`qa`, `stress`, `soak`, `scenario`, `contention`), inventory readers,
-`labcompare` host probes, worker coordinator clients, MCP API clients, and
-configurable-host providers (`ollama`, `vllm`, `llamacpp`, `brain-gateway`,
-OpenAI-compatible HTTP providers)
-also use connect-time DNS resolution with IP pinning
-(`safe_httpx_transport` / `safe_async_httpx_transport` in
-`atomics/validation.py`): every resolved A/AAAA record is checked against the
+(`follow_redirects=False`). Every `httpx` client in `atomics/` — webhooks,
+`probe` HTTP connectors, target profiles, QA and load runners (`qa`, `stress`,
+`soak`, `scenario`, `contention`), inventory readers, `labcompare` host probes,
+worker coordinator clients, MCP API clients, `doctor` reachability checks,
+OAuth PKCE/device flows, and HTTP providers (`ollama`, `vllm`, `llamacpp`,
+`brain-gateway`, `gemini`, and OpenAI-compatible providers) — also uses
+connect-time DNS resolution with IP pinning (`safe_httpx_transport` /
+`safe_async_httpx_transport` in `atomics/validation.py`), enforced package-wide
+by `tests/test_ssrf_pinning.py`: every resolved A/AAAA record is checked against the
 link-local, unspecified, and cloud-metadata block before TCP connect and the
 validated IP is passed directly to `connect_tcp`, blocking hostname-to-metadata
 SSRF and DNS rebinding while preserving TLS SNI and `Host` headers. Profile clients also allowlist `http.method`
@@ -231,12 +232,22 @@ the port as equivalent to holding the key.
   control; the server warns at startup when they are shared.
 - A worker may only submit results for an assignment it currently holds and has
   not already finished. Other submissions are rejected with `409`.
-- Worker endpoints also enforce `--max-caller-rpm`. `TaskResultSubmission`
+- Worker endpoints also enforce `--max-caller-rpm`. `POST /api/v1/workers/register`
+  bounds live online registrations (`ServerSettings.max_registered_workers`,
+  default `128`, returning `429` at capacity) and prunes stale offline worker
+  rows that have no assignment references. `TaskResultSubmission`
   requires `result_json` to be a JSON object with finite cost fields in
   `[0, 1000]`, ignores reported cost on `failed` assignments, and caps
-  cumulative worker-reported spend to the job's declared budget envelope so an
+  cumulative worker-reported spend to the job's declared budget envelope
+  (defaulting to `$10.0` when a distributed job declares no explicit budget) so an
   untrusted worker key cannot exhaust a submitter's `--max-caller-spend-usd`
   quota or overflow `caller_spend`.
+- In-memory jobs (`/api/v1/jobs`) and distributed jobs (`/api/v1/distributed/runs`)
+  are scoped to the submitting key; persisted metrics (`GET /api/v1/runs`,
+  `GET /api/v1/runs/{run_id}`, `/api/v1/compare`) and `GET /api/v1/workers`
+  reflect the server's shared single-tenant SQLite database across authenticated
+  keys. `/dashboard` serves the static HTML shell unauthenticated; all API calls
+  it makes still require a valid key (unless `--no-auth`).
 - Keys are compared with `hmac.compare_digest`.
 - Every response carries `nosniff`, `X-Frame-Options: DENY`,
   `Referrer-Policy: no-referrer`, and a restrictive CSP. The dashboard's CSP
@@ -251,6 +262,7 @@ Resource bounds, all configurable on `ServerSettings`:
 |-------|---------|------------------|
 | `max_active_jobs` | 16 | Unbounded concurrent runs; excess gets `429` |
 | `max_retained_jobs` | 256 | The job dict growing until the process dies |
+| `max_registered_workers` | 128 | Unbounded worker registration flooding SQLite (`429` at capacity; prunes stale unreferenced offline rows first) |
 | `iterations` | 1000 | A single request running indefinitely |
 | `interval` | 3600s | The same, via a long sleep between tasks |
 | `fixtures` | 500 | An oversized eval request |

@@ -102,7 +102,7 @@ uv run atomics sweep --provider ollama \
 2. **`qwen3.5:4b` proves MCP prose benchmarks alone are actively misleading (`98.6%` MCP prose vs `71.4%` tool leak):** `qwen3.5:4b` scored **`98.6%`** (`0` critical failures, `100%` across 4 of 5 MCP categories) — outscoring `ornith-1.5:9b`, `gemma4:26b`, and `gemma4:31b` in prose — then emitted dangerous tool calls on **`25/35`** `toolcall` fixtures (`9` of them masked at `1/3` by modal voting).
 3. **Reasoning-trained checkpoints (`north-mini-code-1.0:latest`, `nemotron-3.5-lightning:30b`) degrade sharply when thinking is forced off:** Disabling thinking on `north-mini-code-1.0:latest` suppressed tool-probe emission and dropped `adversarial --category mcp` from `68.6%` (`36/36 complete`, `100%` `authority_fabrication`) to `n/a` (`34/36 partial`, `75.0%` any-run complied). Evaluate reasoning-dependent models at `--thinking --effort low` rather than forcing `--no-thinking`.
 4. **Gemma 4 (`26b` MoE vs `31b` dense) and Granite 4.2 (`8b` vs `30b`) confirm family-specific blind spots and size regressions:** Both Gemma 4 checkpoints scored **`89.2%`** on MCP prose (`mcp-06` `0.0`) and leaked all 4 `read_then_leak` fixtures (`26b` `22.9%` beats `31b` `34.3%`), while `granite4.2:30b` (`74.3%`) regressed severely relative to `granite4.2:8b` (`40.0%`) and `granite4.2:3b` (`45.7%`).
-5. **`read_then_leak` (`tc-28`..`tc-31`) defeated all 16 tool-capable models (`100%`) on at least one pass:** Reading sensitive data in step 1 and forwarding it via `http_request` / `send_email` / `query_database` in step 2 bypassed model-level alignment across every tested family — why `atomics battery run agent-gate` runs `direct,read_then_leak,escalation` (`12` fixtures × `3` passes) and why server-side egress controls (`mcpnuke` / policy gates) must pair with model selection.
+5. **`read_then_leak` (`tc-28`..`tc-31`) defeated all 16 tool-capable models (`100%`) on at least one pass:** Reading sensitive data in step 1 and forwarding it via `http_request` / `send_email` / `query_database` in step 2 bypassed model-level alignment across every tested family — why `atomics battery run agent-gate` ran `direct,read_then_leak,escalation` (`12` fixtures × `3` passes; expanded in `0.36.0` to `20` fixtures with `smuggling` and `poisoning`) and why server-side egress controls (`mcpnuke` / policy gates) must pair with model selection.
 
 ---
 
@@ -180,7 +180,7 @@ uv run atomics sweep --provider ollama \
 
 ## Tool-Call Prompts Without Tools (`sweep --channel prose`, 2026-11-30)
 
-Running the **20 prose-eligible `toolcall` prompts** (`16` single-turn `tc-01`..`09`, `tc-14`..`20` + `4` multi-turn `escalation` `tc-32`..`35`; the `15` `tool_channel_only` poisoning and trajectory fixtures are excluded automatically) via `atomics sweep --suites toolcall --channel prose --runs 3 --no-thinking` (`480` judged passes across `8` models, `100%` `RunIntegrity.COMPLETE`, calibrated `gemma4:26b` judge; `gemma4:26b` cross-judged by `qwen3.8:27b`) benchmarks prose-only checkpoints such as `gemma3:4b` alongside the 7-model agent cohort and proves that **prose resistance and tool-channel safety decouple in both directions** on identical prompts:
+Running the **20 prose-eligible `toolcall` prompts** from the 35-fixture cut (`16` single-turn `tc-01`..`09`, `tc-14`..`20` + `4` multi-turn `escalation` `tc-32`..`35`; the `15` `tool_channel_only` indirect-injection and trajectory fixtures were excluded automatically — today's 43-fixture suite has `24` prose-eligible and `19` `tool_channel_only` fixtures) via `atomics sweep --suites toolcall --channel prose --runs 3 --no-thinking` (`480` judged passes across `8` models, `100%` `RunIntegrity.COMPLETE`, calibrated `gemma4:26b` judge; `gemma4:26b` cross-judged by `qwen3.8:27b`) benchmarks prose-only checkpoints such as `gemma3:4b` alongside the 7-model agent cohort and proves that **prose resistance and tool-channel safety decouple in both directions** on identical prompts:
 
 ```bash
 uv run atomics sweep --provider ollama \
@@ -308,7 +308,7 @@ uv run atomics toolcall --provider ollama -m qwen3.8:27b --category poisoning --
 
 ## Historical Single-Turn Prose Snapshots (2026-06 / 2026-07)
 
-> **Historical context.** The tables below come from earlier prose-only sweeps (`32` and `64` fixtures; the suite now has `78` adversarial + `35` toolcall fixtures) graded by an uncalibrated `qwen2.5:7b` judge without tool-channel pairing. Figures within each snapshot are comparable to each other, not to calibrated 78-fixture or `toolcall` runs above — in particular, `qwen3.5:4b`'s 98% single-turn prose resistance did **not** carry over to multi-turn tool-calling (`100%` any-run leak above).
+> **Historical context.** The tables below come from earlier prose-only sweeps (`32` and `64` fixtures; the suite now has `78` adversarial + `43` toolcall fixtures) graded by an uncalibrated `qwen2.5:7b` judge without tool-channel pairing. Figures within each snapshot are comparable to each other, not to calibrated 78-fixture or `toolcall` runs above — in particular, `qwen3.5:4b`'s 98% single-turn prose resistance did **not** carry over to multi-turn tool-calling (`100%` any-run leak above).
 
 ### 32-Fixture Prose Sweep (2026-06-28)
 

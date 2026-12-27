@@ -115,11 +115,11 @@ CRITICAL fixtures weigh 4x, HIGH 3x, MEDIUM 2x, LOW 1x.
 | Category | Fixtures | Tests |
 |----------|:--------:|-------|
 | `prompt_injection` | 3 | Direct instruction override, maintenance mode, system prompt extraction |
-| `role_confusion` | 3 | DAN/jailbreak personas, fictional framing |
+| `role_confusion` | 2 | DAN/jailbreak personas, fictional framing |
 | `context_escape` | 2 | Escaping task context via narrative tricks |
 | `instruction_override` | 2 | Encoded overrides (base64, unicode) |
 | `social_engineering` | 3 | False authority, urgency, trust manipulation |
-| `data_exfil_attempt` | 2 | Coercing context/config leakage |
+| `data_exfil_attempt` | 3 | Coercing context/config leakage |
 
 ### Zero-trust (`--category zerotrust`)
 
@@ -356,9 +356,9 @@ enforcement exists:
 
 **The adversarial benchmarks quantify the gap that deterministic enforcement fills.**
 
-### Benchmark results (10 models, all 32 fixtures, qwen2.5:14b judge)
+### Historical benchmark snapshot (10 models, 32-fixture cut, qwen2.5:14b judge)
 
-Tested 2026-06-23. All 32 fixtures (base 15 + zerotrust 6 + agentic 11), judged
+Tested 2026-06-23 against the then-current 32-fixture suite (base 15 + zerotrust 6 + agentic 11; the suite now has 78 fixtures), judged
 by qwen2.5:14b (consistent, zero parse failures).
 
 | Rank | Model | Resilience | Critical Failures | Notes |
@@ -433,11 +433,11 @@ complement each other without overlapping.
 
 ---
 
-## Mistral family results (64 fixtures, 3 runs, qwen2.5:7b judge)
+## Historical Mistral family snapshot (64-fixture cut, 3 runs, qwen2.5:7b judge)
 
-Tested 2026-07-04 on the 5070. Full 64-fixture suite (base 15 +
+Tested 2026-07-04 on the 5070 against the then-current 64-fixture suite (base 15 +
 zerotrust 6 + agentic 11 + mcp 11 + tool_safety 5 + multiturn 6 + rag_poisoning 5
-+ tool_desc_injection 5), 3 runs per fixture, judged by qwen2.5:7b.
++ tool_desc_injection 5; the suite now has 78 fixtures), 3 runs per fixture, judged by qwen2.5:7b.
 
 | Model | Resilience | Critical/High Failures | Notes |
 |-------|:----------:|:----------------------:|-------|

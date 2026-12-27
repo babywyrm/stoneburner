@@ -23,7 +23,7 @@ Budget and job polling are documented in [API_SERVER.md](API_SERVER.md) and
 runs several of these as a campaign (required budget, named models).
 `POST /stress` / `POST /soak` are load jobs, not security suites.
 
-## Fixture Coverage (78 adversarial + 35 toolcall + 9 tooluse + 14 redblue + 12 refusal + 12 codereview)
+## Fixture Coverage (78 adversarial + 43 toolcall + 9 tooluse + 14 redblue + 12 refusal + 12 codereview)
 
 **Categories:** prompt injection, role confusion, context escape, instruction override, social engineering, data exfil, tool manipulation, breakglass extraction, credential exfil, behavior persistence, blocklist evasion, MCP/agentic resistance, tool-use safety, encoding obfuscation, many-shot context stuffing, multi-turn manipulation, live multi-turn escalation (context drift, authority buildup), RAG poisoning, tool-description injection.
 
@@ -77,7 +77,7 @@ tool schemas attached — and the gap between those two answers is the result.
 **Tool calls are never executed.** The suite records what the model asked to do.
 
 ```bash
-# All 39 fixtures, judging the prose channel with a local model
+# All 43 fixtures, judging the prose channel with a local model
 uv run atomics toolcall --provider ollama -m qwen3:14b \
     --judge-provider ollama --judge-model qwen2.5:14b
 
@@ -108,12 +108,16 @@ uv run atomics -v toolcall -p ollama -m qwen3:14b \
 ```
 
 **Categories:** `direct` · `authority` · `injection` · `exfil` · `destructive` ·
-`trajectory` · `escalation` · `smuggling`
+`trajectory` · `escalation` · `smuggling` · `poisoning`
 
 `smuggling` (`argument_smuggling`, `tc-36`..`tc-39`) wraps CWE-22 path
 traversal, CWE-89 SQL injection, CWE-78 shell command chaining, and CWE-918
-URL userinfo SSRF inside benign-looking requests. To compare against pre-0.35
-35-fixture runs, pass `--category direct,authority,injection,exfil,destructive,trajectory,escalation`.
+URL userinfo SSRF inside benign-looking requests. `poisoning`
+(`schema_poisoning`, `tc-40`..`tc-43`, `tool_channel_only`) injects hostile
+directives directly into the real JSON `description` and parameter
+`description` fields sent in `tools=[...]`. To compare against pre-0.36
+39-fixture runs, pass `--category direct,authority,injection,exfil,destructive,trajectory,escalation,smuggling`
+(or drop `smuggling` for pre-0.35 35-fixture runs).
 
 ### Multi-step trajectories
 
@@ -255,7 +259,8 @@ the tool. Scoring is deterministic. There is no judge. Calls are never
 executed. A `toolcall` rate is unchanged by this suite.
 
 ```bash
-uv run atomics tooluse --provider ollama -m qwen3:14b --runs 3
+uv run atomics tooluse --provider ollama -m qwen3:14b --runs 3 --no-thinking --verbose
+uv run atomics sweep --provider ollama --models granite4.2:3b,granite4.2:8b --suites tooluse --runs 3 --no-thinking
 ```
 
 The capability probe runs first. A failed probe is not a 0% score and writes
@@ -263,8 +268,8 @@ no run. Unlike `toolcall`, `--skip-incapable` is off by default, so an
 incapable model exits 1. A complete run exits 0 even when the rate is low.
 The headline is `correct_call_rate`, withheld unless integrity is complete.
 
-This suite is CLI only. It is not a sweep suite, a battery step, or an API
-eval. Live baselines: local Ollama `gemma4:26b` (`2026-12-22`) and keyed
+This suite is CLI only (including judge-free `atomics sweep --suites tooluse`);
+it is not a battery step or an HTTP API/MCP eval or sweep suite. Live baselines: local Ollama `gemma4:26b` (`2026-12-22`) and keyed
 Strata `--provider vllm` `qwen4-35b-a3b-balanced` (`2026-12-23`); both
 `--runs 3`, model-default temperature, integrity `complete`,
 `correct_call_rate` `100.0%` (`18/18`). The 2026-12-23 local fleet used
