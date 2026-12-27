@@ -7,7 +7,11 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from atomics.api.config import DisallowedHostError
 from atomics.api.dependencies import require_auth, require_worker_auth
 from atomics.api.jobs import CallerQuotaExceededError, JobManager
-from atomics.distributed.coordinator import AssignmentRejectedError, Coordinator
+from atomics.distributed.coordinator import (
+    AssignmentRejectedError,
+    Coordinator,
+    WorkerLimitExceededError,
+)
 from atomics.distributed.models import (
     AssignmentStatus,
     DistributedJob,
@@ -110,7 +114,13 @@ async def register_worker(
     coordinator: Coordinator = Depends(get_coordinator),
     _: None = Depends(require_worker_auth),
 ) -> WorkerRegisterResponse:
-    worker = coordinator.register_worker(payload)
+    try:
+        worker = coordinator.register_worker(payload)
+    except WorkerLimitExceededError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail=str(exc),
+        ) from exc
     return WorkerRegisterResponse(worker_id=worker.worker_id)
 
 

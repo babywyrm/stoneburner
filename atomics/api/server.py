@@ -38,6 +38,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     coordinator = Coordinator(
         init_db(settings.db_path),
         worker_absent_after_seconds=settings.worker_absent_after_seconds,
+        max_workers=settings.max_registered_workers,
     )
     app.state.coordinator = coordinator
     app.state.job_manager = JobManager(

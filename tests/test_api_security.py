@@ -1783,3 +1783,119 @@ class TestAccessLogWorkerSpendAndDiscoveryHardening:
             body = res.json()["detail"]
             assert tok not in body
             assert "[REDACTED]" in body
+
+    def test_unbudgeted_distributed_job_caps_worker_spend_at_default_envelope(
+        self, tmp_path
+    ) -> None:
+        """Unbudgeted distributed jobs default to the $10 cap, not $1000."""
+        import json
+
+        from atomics.api.callers import caller_id_from_key
+
+        key_a = "submitter-unbudgeted-a"
+        worker_k = "unbudgeted-worker-k"
+        app = create_app(
+            ServerSettings(
+                api_keys={key_a},
+                worker_api_keys={worker_k},
+                db_path=tmp_path / "unbudgeted-spend.db",
+                max_spend_usd_per_caller=25.0,
+            )
+        )
+        ah = {"X-API-Key": key_a}
+        wh = {"X-API-Key": worker_k}
+        with TestClient(app, base_url="http://127.0.0.1") as tc:
+            wid = tc.post("/api/v1/workers/register", json={}, headers=wh).json()["worker_id"]
+            sub = tc.post(
+                "/api/v1/distributed/runs",
+                json={"mode": "split", "run_request": {"iterations": 1}},
+                headers=ah,
+            )
+            assert sub.status_code == 202
+            aid = tc.get(f"/api/v1/workers/{wid}/jobs/next", headers=wh).json()["assignment_id"]
+            done = tc.post(
+                f"/api/v1/workers/{wid}/jobs/{aid}/result",
+                json={
+                    "status": "completed",
+                    "result_json": json.dumps({"estimated_cost_usd": 900.0}),
+                },
+                headers=wh,
+            )
+            assert done.status_code == 200
+            recorded = app.state.job_manager.caller_spend_usd(caller_id_from_key(key_a))
+            assert recorded <= 10.0
+            # Submitter's $25 quota is not exhausted by a single rogue worker report.
+            next_sub = tc.post(
+                "/api/v1/distributed/runs",
+                json={"mode": "split", "run_request": {"iterations": 1}},
+                headers=ah,
+            )
+            assert next_sub.status_code == 202
+
+    def test_worker_registration_bounded_and_prunes_stale_offline_rows(self, tmp_path) -> None:
+        """Worker registration rejects floods at capacity with 429 and prunes stale rows first."""
+        from datetime import UTC, datetime, timedelta
+
+        worker_k = "flood-worker-k"
+        app = create_app(
+            ServerSettings(
+                api_keys={"submitter-k"},
+                worker_api_keys={worker_k},
+                db_path=tmp_path / "worker-cap.db",
+                max_registered_workers=2,
+            )
+        )
+        wh = {"X-API-Key": worker_k}
+        with TestClient(app, base_url="http://127.0.0.1") as tc:
+            w1 = tc.post("/api/v1/workers/register", json={}, headers=wh)
+            w2 = tc.post("/api/v1/workers/register", json={}, headers=wh)
+            assert w1.status_code == 200
+            assert w2.status_code == 200
+
+            # Third live worker hits the cap -> 429.
+            w3 = tc.post("/api/v1/workers/register", json={}, headers=wh)
+            assert w3.status_code == 429
+
+            # Age w1 past worker_absent_after_seconds so it becomes stale/prunable.
+            stale_ts = (datetime.now(UTC) - timedelta(seconds=600)).isoformat()
+            app.state.coordinator._conn.execute(
+                "UPDATE workers SET status = 'offline', last_seen_at = ? WHERE worker_id = ?",
+                (stale_ts, w1.json()["worker_id"]),
+            )
+            app.state.coordinator._conn.commit()
+
+            # New registration prunes the stale row and succeeds.
+            w4 = tc.post("/api/v1/workers/register", json={}, headers=wh)
+            assert w4.status_code == 200
+            assert app.state.coordinator.get_worker(w1.json()["worker_id"]) is None
+            assert len(app.state.coordinator.list_workers()) == 2
+
+            # A stale offline worker referenced by a historical assignment is
+            # preserved (no FK violation) yet does not block a fresh online worker.
+            sub = tc.post(
+                "/api/v1/distributed/runs",
+                json={"mode": "split", "run_request": {"iterations": 1}},
+                headers={"X-API-Key": "submitter-k"},
+            )
+            assert sub.status_code == 202
+            w2_id = w2.json()["worker_id"]
+            claimed = tc.get(f"/api/v1/workers/{w2_id}/jobs/next", headers=wh).json()
+            assert (
+                tc.post(
+                    f"/api/v1/workers/{w2_id}/jobs/{claimed['assignment_id']}/result",
+                    json={"status": "completed", "result_json": "{}"},
+                    headers=wh,
+                ).status_code
+                == 200
+            )
+            app.state.coordinator._conn.execute(
+                "UPDATE workers SET status = 'offline', last_seen_at = ? WHERE worker_id = ?",
+                (stale_ts, w2_id),
+            )
+            app.state.coordinator._conn.commit()
+            w5 = tc.post("/api/v1/workers/register", json={}, headers=wh)
+            assert w5.status_code == 200
+            assert app.state.coordinator.get_worker(w2_id) is not None
+
+        with pytest.raises(ValueError, match="max_registered_workers"):
+            ServerSettings(db_path=tmp_path / "bad-cap.db", max_registered_workers=0)

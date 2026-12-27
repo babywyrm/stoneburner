@@ -7,6 +7,7 @@ import math
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from atomics.distributed.models import DEFAULT_MAX_REGISTERED_WORKERS
 from atomics.paths import default_db_path
 from atomics.validation import (
     AllowedEndpoint,
@@ -59,6 +60,9 @@ class ServerSettings:
     # pollable afterwards.
     max_active_jobs: int = 16
     max_retained_jobs: int = 256
+    # Bounds live worker registrations and triggers pruning of stale offline
+    # unreferenced worker rows so a rogue worker key cannot flood SQLite.
+    max_registered_workers: int = DEFAULT_MAX_REGISTERED_WORKERS
     # One caller's share of the active budget. Without it the global limit is
     # first-come-first-served, so one impatient script starves every other key.
     max_active_jobs_per_caller: int = 4
@@ -96,6 +100,10 @@ class ServerSettings:
             raise ValueError(f"max_active_jobs must be positive, got {self.max_active_jobs}")
         if self.max_retained_jobs < 1:
             raise ValueError(f"max_retained_jobs must be positive, got {self.max_retained_jobs}")
+        if isinstance(self.max_registered_workers, bool) or self.max_registered_workers < 1:
+            raise ValueError(
+                f"max_registered_workers must be positive, got {self.max_registered_workers}"
+            )
         if self.max_active_jobs_per_caller < 1:
             raise ValueError(
                 "max_active_jobs_per_caller must be positive, got "

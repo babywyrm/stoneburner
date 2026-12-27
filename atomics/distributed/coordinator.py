@@ -10,6 +10,8 @@ from typing import Any
 
 from atomics.distributed.models import (
     ANONYMOUS_OWNER,
+    DEFAULT_DISTRIBUTED_BUDGET_USD,
+    DEFAULT_MAX_REGISTERED_WORKERS,
     MAX_DISTRIBUTED_BUDGET_USD,
     AssignmentStatus,
     DistributedJob,
@@ -33,6 +35,10 @@ class AssignmentRejectedError(Exception):
     """A worker tried to act on an assignment it does not currently hold."""
 
 
+class WorkerLimitExceededError(Exception):
+    """The coordinator already holds the maximum number of live workers."""
+
+
 class Coordinator:
     """Manage workers, jobs, and task assignments in SQLite."""
 
@@ -46,8 +52,12 @@ class Coordinator:
         conn: Connection,
         *,
         worker_absent_after_seconds: float | None = None,
+        max_workers: int = DEFAULT_MAX_REGISTERED_WORKERS,
     ) -> None:
+        if isinstance(max_workers, bool) or max_workers < 1:
+            raise ValueError(f"max_workers must be positive, got {max_workers}")
         self._conn = conn
+        self._max_workers = max_workers
         # Overridable because the worker's heartbeat interval is: a fixed 120s
         # threshold declares a worker on `--heartbeat-interval 300` absent and
         # fails its pinned fleet work, though it is behaving as configured.
@@ -76,7 +86,37 @@ class Coordinator:
             return f"{type(exc).__name__}: {sanitize_error(exc)}"
         return None
 
+    def _prune_stale_unreferenced_workers(self) -> int:
+        """Remove offline workers not referenced by any assignment row."""
+        cur = self._conn.execute(
+            "DELETE FROM workers "
+            "WHERE status = ? "
+            "AND worker_id NOT IN ("
+            "  SELECT worker_id FROM distributed_assignments WHERE worker_id IS NOT NULL"
+            ") "
+            "AND worker_id NOT IN ("
+            "  SELECT target_worker_id FROM distributed_assignments "
+            "  WHERE target_worker_id IS NOT NULL"
+            ")",
+            (WorkerStatus.OFFLINE.value,),
+        )
+        return cur.rowcount
+
     def register_worker(self, req: WorkerRegisterRequest) -> Worker:
+        total_row = self._conn.execute("SELECT COUNT(*) FROM workers").fetchone()
+        total = int(total_row[0]) if total_row else 0
+        if total >= self._max_workers:
+            self._mark_absent_workers()
+            self._prune_stale_unreferenced_workers()
+            online_row = self._conn.execute(
+                "SELECT COUNT(*) FROM workers WHERE status = ?",
+                (WorkerStatus.ONLINE.value,),
+            ).fetchone()
+            online = int(online_row[0]) if online_row else 0
+            if online >= self._max_workers:
+                raise WorkerLimitExceededError(
+                    f"maximum registered online workers ({self._max_workers}) reached"
+                )
         worker_id = uuid.uuid4().hex[:12]
         now = self._now()
         now_dt = datetime.now(UTC)
@@ -499,7 +539,10 @@ class Coordinator:
         if reported_cost <= 0.0:
             return 0.0
         job = self.get_job(job_id)
-        cap = MAX_DISTRIBUTED_BUDGET_USD
+        # Default to the $10 API eval budget envelope rather than the $1000 max
+        # when a job declares no explicit budget, so one rogue worker cannot
+        # exhaust a submitter's cumulative spend quota on an unbudgeted run.
+        cap = DEFAULT_DISTRIBUTED_BUDGET_USD
         if job is not None:
             try:
                 req = json.loads(job.request_json)
