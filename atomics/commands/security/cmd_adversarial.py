@@ -14,7 +14,6 @@ from rich.table import Table
 
 from atomics.commands.common import (
     FixtureProgress,
-    _attribution_model,
     _make_provider,
     budget_option,
     effort_options,
@@ -28,6 +27,7 @@ from atomics.commands.common import (
     run_async,
     temperature_option,
 )
+from atomics.commands.common import effective_model as _effective_model
 from atomics.commands.suite_run import SuiteRun, finalize_adversarial_run
 from atomics.config import load_settings
 from atomics.eval.budget import share_budget
@@ -197,9 +197,9 @@ def adversarial(
         judge_provider_name, judge_model, judge_host or ollama_host, settings, vllm_host=vllm_host
     )
     actual_provider_name = provider.name
-    effective_model = _attribution_model(provider, model)
+    effective_model = _effective_model(model, provider)
     actual_judge_name = judge.name
-    effective_judge_model = _attribution_model(judge, judge_model)
+    effective_judge_model = _effective_model(judge_model, judge)
 
     extra_judge_pairs = parse_extra_judges(
         extra_judges,
@@ -488,7 +488,7 @@ def adversarial(
             vllm_host=vllm_host,
         )
         actual_cmp_provider_name = cmp_provider.name
-        effective_cmp_model = _attribution_model(cmp_provider, cmp_requested_model)
+        effective_cmp_model = _effective_model(cmp_requested_model, cmp_provider)
         console.print(
             f"\n[bold]Compare run[/bold] — model B: "
             f"[cyan]{actual_cmp_provider_name}[/cyan] ({effective_cmp_model})\n"

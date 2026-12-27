@@ -62,8 +62,3 @@ qa/local/
 # that shipped. The source of truth for what exists today is the code, the
 # tests, and CHANGELOG.md.
 docs/superpowers/
-
-# Node (optional workers)
-node_modules/
-workers/npm/node_modules/
-.worktrees/

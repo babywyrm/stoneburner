@@ -18,7 +18,6 @@ from rich.panel import Panel
 from rich.table import Table
 
 from atomics.commands.common import (
-    _attribution_model,
     _make_provider,
     budget_option,
     effective_thinking,
@@ -33,6 +32,7 @@ from atomics.commands.common import (
     temperature_option,
     write_summary_json,
 )
+from atomics.commands.common import effective_model as _effective_model
 from atomics.commands.suite_run import finalize_task_run, suite_run
 from atomics.config import load_settings
 from atomics.eval.budget import share_budget
@@ -190,7 +190,7 @@ def eval(
     print_judge_calibration(
         console,
         judge_provider_name,
-        _attribution_model(judge_provider, judge_model),
+        _effective_model(judge_model, judge_provider),
         judge_provider=judge_provider,
     )
 

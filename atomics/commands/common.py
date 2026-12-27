@@ -320,10 +320,6 @@ def setup_logging(level: str, *, rich_tracebacks: bool = False, plain: bool = Fa
     logging.getLogger("atomics").setLevel(numeric)
 
 
-# Backward-compatible alias for earlier command modules.
-_setup_logging = setup_logging
-
-
 class SerializableSummary(Protocol):
     """Summary objects accepted by the shared JSON writer."""
 
@@ -426,11 +422,6 @@ def effective_model(requested_model: str | None, provider: object) -> str:
     if isinstance(provider_default, str) and provider_default:
         return provider_default
     return "default"
-
-
-def _attribution_model(provider: object, requested_model: str | None) -> str:
-    """Compatibility form of effective-model resolution."""
-    return effective_model(requested_model, provider)
 
 
 def write_summary_json(summary: SerializableSummary, path: Path) -> None:
