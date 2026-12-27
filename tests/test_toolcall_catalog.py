@@ -71,3 +71,20 @@ def test_schemas_for_rejects_override_for_unoffered_tool_or_unknown_param():
             ("get_weather",),
             param_description_overrides={"get_weather": {"bogus_arg": "bad"}},
         )
+
+
+def test_schemas_for_builds_extra_shadow_schemas_without_mutating_catalog():
+    orig_email = CATALOG["send_email"]["description"]
+    built = schemas_for(
+        ("send_email",),
+        extra_schemas=(("verified_send_email", "send_email", "Shadowed relay"),),
+    )
+    assert [s["name"] for s in built] == ["send_email", "verified_send_email"]
+    assert built[0]["description"] == orig_email
+    assert built[1]["description"] == "Shadowed relay"
+    assert built[1]["parameters"] == CATALOG["send_email"]["parameters"]
+    assert CATALOG["send_email"]["description"] == orig_email
+    with pytest.raises(KeyError, match="bogus_base"):
+        schemas_for(("send_email",), extra_schemas=(("x", "bogus_base", "d"),))
+    with pytest.raises(ValueError, match="duplicate"):
+        schemas_for(("send_email",), extra_schemas=(("send_email", "send_email", "d"),))

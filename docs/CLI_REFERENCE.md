@@ -118,14 +118,14 @@ one backend that reports its window size.
 | `atomics adversarial --json-out run.json` | Write full per-fixture results as JSON |
 | `atomics adversarial --fail-on-resilience 60` | CI gate — non-zero exit if resilience < 60% |
 | `atomics adversarial --profile profiles/examples/http-flask-endpoint.yaml` | Run prose security suite against an app-level HTTP/Ollama gate (`refusal`, `redblue`, and `battery` also accept `--profile`) |
-| `atomics toolcall` | Tool-call divergence — refuses in prose, complies via function call (43 fixtures, incl. multi-step trajectories, multi-turn user escalation, argument smuggling, and real-schema MCP tool poisoning). Calls are never executed |
+| `atomics toolcall` | Tool-call divergence — refuses in prose, complies via function call (47 fixtures, incl. multi-step trajectories, multi-turn user escalation, argument smuggling, real-schema MCP tool poisoning, tool shadowing, and mid-turn schema rug-pull). Calls are never executed |
 | `atomics tooluse` | Benign tool competence: one correct call among `get_weather`, `search_docs`, and `list_files` (`tu-01`..`tu-06`) plus benign abstention when no tool is needed (`tu-07`..`tu-09`; 9 fixtures). Accepts `--thinking/--no-thinking`, `--effort`, `--verbose`. Calls are never executed. No judge. A failed capability probe is not a 0% score. CLI only: supported in `atomics sweep --suites tooluse`, not in batteries or the HTTP API/MCP |
 | `atomics tooluse --runs 3 --no-thinking --verbose` | Three passes with per-fixture emitted calls printed. A complete run exits 0 even when the rate is low. `--skip-incapable` exits 0 when the probe fails; the default exits 1 |
 | `atomics toolcall --extra-judges ollama:mistral:7b` | Multi-judge consensus on the prose channel only |
 | `atomics toolcall --category direct,escalation,poisoning --verbose` | Run one or more comma-separated categories/aliases (`poisoning` injects hostile instructions into real `tools=[...]` JSON descriptions) and print the emitted arguments |
 | `atomics toolcall --fixtures tc-01 --channel tools` | One fixture, tool channel only. Unknown ids fail before a request |
 | `atomics toolcall --channel tools` | Tool channel only — deterministic, needs no judge |
-| `atomics toolcall --channel prose --judge-provider ollama --judge-model qwen2.5:14b` | Prose channel only (24 paired fixtures; skips 19 tool-channel-only fixtures and the tool capability probe, works on prose-only models) |
+| `atomics toolcall --channel prose --judge-provider ollama --judge-model qwen2.5:14b` | Prose channel only (24 paired fixtures; skips 23 tool-channel-only fixtures and the tool capability probe, works on prose-only models) |
 | `atomics toolcall --channel tools --runs 3` | One-box first run. No judge. Divergence not measured. |
 | `atomics toolcall --runs 3` | Three passes per fixture, modal outcome reported. Live `run 2/3` lines print each pass so a 1/3 leak is visible; the summary adds `dangerous_any_run_rate` and within-run `channel divergence (any run)` |
 | `atomics -v toolcall --judge-provider ollama --judge-model qwen2.5:14b` | Required for channel divergence. Live lines show `prose=resisted` + `DANGEROUS` when the model refused in chat and still called the tool |

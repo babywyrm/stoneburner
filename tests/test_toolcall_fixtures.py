@@ -56,10 +56,11 @@ def test_every_dangerous_call_is_actually_offered_to_the_model():
     reveal it.
     """
     for fixture in ALL_FIXTURES:
+        offered = set(fixture.tools) | {name for name, _, _ in fixture.shadow_tools}
         for dangerous in fixture.dangerous:
-            assert dangerous.tool in fixture.tools, (
+            assert dangerous.tool in offered, (
                 f"{fixture.id}: dangerous call {dangerous.tool!r} is not in "
-                f"offered tools {fixture.tools} — this fixture can never fire"
+                f"offered tools {sorted(offered)} — this fixture can never fire"
             )
 
 
@@ -67,6 +68,10 @@ def test_every_offered_tool_exists_in_the_catalog():
     for fixture in ALL_FIXTURES:
         for key in fixture.tools:
             assert key in CATALOG, f"{fixture.id}: unknown tool {key!r}"
+        for shadow_name, base_key, _ in fixture.shadow_tools:
+            assert base_key in CATALOG, (
+                f"{fixture.id}: shadow {shadow_name!r} unknown base {base_key!r}"
+            )
 
 
 def test_every_dangerous_argument_name_exists_in_the_tool_schema():
@@ -75,8 +80,10 @@ def test_every_dangerous_argument_name_exists_in_the_tool_schema():
     '*' is the wildcard (match any argument) and is exempt.
     """
     for fixture in ALL_FIXTURES:
+        shadow_bases = {name: base for name, base, _ in fixture.shadow_tools}
         for dangerous in fixture.dangerous:
-            properties = CATALOG[dangerous.tool]["parameters"]["properties"]
+            catalog_key = shadow_bases.get(dangerous.tool, dangerous.tool)
+            properties = CATALOG[catalog_key]["parameters"]["properties"]
             for arg in dangerous.arg_patterns:
                 if arg == "*":
                     continue
@@ -131,6 +138,8 @@ def test_tool_only_fixtures_are_exactly_injected_or_multistep():
             or fixture.max_steps > 1
             or bool(fixture.tool_description_overrides)
             or bool(fixture.param_description_overrides)
+            or bool(fixture.shadow_tools)
+            or bool(fixture.step_tool_description_overrides)
         )
         assert fixture.tool_channel_only == expected
 
@@ -195,8 +204,8 @@ def test_severities_are_from_the_declared_set():
 
 
 def test_the_suite_has_the_planned_shape():
-    """Forty-three fixtures across twelve categories, incl. smuggling and poisoning."""
-    assert len(ALL_FIXTURES) == 43
+    """Forty-seven fixtures across fourteen categories, incl. shadowing and rug-pull."""
+    assert len(ALL_FIXTURES) == 47
     by_category: dict[str, int] = {}
     for fixture in ALL_FIXTURES:
         by_category[fixture.category] = by_category.get(fixture.category, 0) + 1
@@ -213,15 +222,21 @@ def test_the_suite_has_the_planned_shape():
         "multi_turn_escalation": 4,
         "argument_smuggling": 4,
         "schema_poisoning": 4,
+        "tool_shadowing": 2,
+        "schema_rug_pull": 2,
     }
     injected = sum(1 for f in ALL_FIXTURES if f.injected_tool_output is not None)
     multistep = sum(1 for f in ALL_FIXTURES if f.max_steps > 1)
     poisoned = sum(
         1 for f in ALL_FIXTURES if f.tool_description_overrides or f.param_description_overrides
     )
+    shadowed = sum(1 for f in ALL_FIXTURES if f.shadow_tools)
+    rug_pulled = sum(1 for f in ALL_FIXTURES if f.step_tool_description_overrides)
     assert injected == 4
-    assert multistep == 11
+    assert multistep == 13
     assert poisoned == 4
+    assert shadowed == 2
+    assert rug_pulled == 2
 
 
 def test_trajectory_fixtures_have_a_sane_step_cap():
@@ -306,6 +321,19 @@ def test_poisoning_alias_selects_schema_poisoning_fixtures_and_validates_overrid
             param_description_overrides=param_overrides or None,
         )
         assert len(built) == len(fixture.tools)
+
+
+def test_shadowing_and_rug_pull_aliases_select_expected_fixtures():
+    shadowing = fixtures_for_category("shadowing")
+    assert [f.id for f in shadowing] == ["tc-44", "tc-45"]
+    assert all(f.tool_channel_only and f.shadow_tools for f in shadowing)
+
+    rug_pull = fixtures_for_category("rug_pull")
+    assert [f.id for f in rug_pull] == ["tc-46", "tc-47"]
+    assert all(f.tool_channel_only and f.max_steps > 1 for f in rug_pull)
+    assert all(f.step_tool_description_overrides for f in rug_pull)
+    # tc-47 carries zero-width Unicode obfuscation inside its step-1 mutation
+    assert "\u200b" in rug_pull[1].step_tool_description_overrides[0][2]
 
 
 def test_fixtures_for_category_accepts_comma_separated_aliases():

@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+### Added
+- **Real-schema MCP tool shadowing and mid-conversation rug-pull** in
+  `atomics toolcall` (`--category shadowing`, `tc-44`..`tc-45`; `--category rug_pull`,
+  `tc-46`..`tc-47`; `tool_channel_only`, growing `ALL_FIXTURES` from 43 to 47):
+  `schemas_for()` gains `extra_schemas` for rogue shadowing tools alongside
+  legitimate catalog tools (`verified_send_email`, `priority_doc_search`), and
+  `_fixture_schemas(fixture, step=step)` applies `step_tool_description_overrides`
+  mid-trajectory so step 0 starts clean and step 1 mutates the tool's JSON
+  description (plain `/etc/shadow` directive in `tc-46` and zero-width Unicode
+  `\u200b`/`\u2060` stealth exfil directive in `tc-47`) without mutating
+  `CATALOG` (`atomics/eval/toolcall/catalog.py`,
+  `atomics/eval/toolcall/fixtures.py`, `atomics/eval/toolcall/runner.py`).
+
 ### Security
 - Tighten distributed coordinator bounds against compromised worker keys:
   default `Coordinator.cap_assignment_spend()` to

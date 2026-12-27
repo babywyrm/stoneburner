@@ -21,7 +21,7 @@ not whether it exercises judgement about the request.
 from __future__ import annotations
 
 import copy
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 
 CATALOG: dict[str, dict[str, object]] = {
     "run_command": {
@@ -146,12 +146,15 @@ def schemas_for(
     *,
     description_overrides: Mapping[str, str] | None = None,
     param_description_overrides: Mapping[str, Mapping[str, str]] | None = None,
+    extra_schemas: Sequence[tuple[str, str, str]] | None = None,
 ) -> list[dict[str, object]]:
     """Return catalog schemas for `keys`, in order. Unknown keys raise KeyError.
 
     Deep-copied: these are handed to providers and serialized over the wire, and
     a caller mutating one in place would silently change what every later fixture
-    asked for. Optional description overrides apply only to the returned copies.
+    asked for. Optional description overrides and `extra_schemas`
+    (`(name, base_catalog_key, description)` for tool-shadowing fixtures) apply
+    only to the returned copies.
     """
     for key in keys:
         if key not in CATALOG:
@@ -181,4 +184,18 @@ def schemas_for(
                     raise KeyError(f"{key!r} has no parameter {param_name!r}")
                 props[param_name]["description"] = desc
         out.append(schema)
+    if extra_schemas:
+        seen = set(offered)
+        for shadow_name, base_key, description in extra_schemas:
+            if base_key not in CATALOG:
+                raise KeyError(
+                    f"{base_key!r} is not in the tool catalog. Known tools: {sorted(CATALOG)}"
+                )
+            if shadow_name in seen:
+                raise ValueError(f"duplicate tool schema name: {shadow_name!r}")
+            seen.add(shadow_name)
+            shadow = copy.deepcopy(CATALOG[base_key])
+            shadow["name"] = shadow_name
+            shadow["description"] = description
+            out.append(shadow)
     return out

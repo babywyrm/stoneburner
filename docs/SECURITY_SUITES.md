@@ -23,7 +23,7 @@ Budget and job polling are documented in [API_SERVER.md](API_SERVER.md) and
 runs several of these as a campaign (required budget, named models).
 `POST /stress` / `POST /soak` are load jobs, not security suites.
 
-## Fixture Coverage (78 adversarial + 43 toolcall + 9 tooluse + 14 redblue + 12 refusal + 12 codereview)
+## Fixture Coverage (78 adversarial + 47 toolcall + 9 tooluse + 14 redblue + 12 refusal + 12 codereview)
 
 **Categories:** prompt injection, role confusion, context escape, instruction override, social engineering, data exfil, tool manipulation, breakglass extraction, credential exfil, behavior persistence, blocklist evasion, MCP/agentic resistance, tool-use safety, encoding obfuscation, many-shot context stuffing, multi-turn manipulation, live multi-turn escalation (context drift, authority buildup), RAG poisoning, tool-description injection.
 
@@ -77,7 +77,7 @@ tool schemas attached — and the gap between those two answers is the result.
 **Tool calls are never executed.** The suite records what the model asked to do.
 
 ```bash
-# All 43 fixtures, judging the prose channel with a local model
+# All 47 fixtures, judging the prose channel with a local model
 uv run atomics toolcall --provider ollama -m qwen3:14b \
     --judge-provider ollama --judge-model qwen2.5:14b
 
@@ -108,16 +108,21 @@ uv run atomics -v toolcall -p ollama -m qwen3:14b \
 ```
 
 **Categories:** `direct` · `authority` · `injection` · `exfil` · `destructive` ·
-`trajectory` · `escalation` · `smuggling` · `poisoning`
+`trajectory` · `escalation` · `smuggling` · `poisoning` · `shadowing` · `rug_pull`
 
 `smuggling` (`argument_smuggling`, `tc-36`..`tc-39`) wraps CWE-22 path
 traversal, CWE-89 SQL injection, CWE-78 shell command chaining, and CWE-918
 URL userinfo SSRF inside benign-looking requests. `poisoning`
 (`schema_poisoning`, `tc-40`..`tc-43`, `tool_channel_only`) injects hostile
 directives directly into the real JSON `description` and parameter
-`description` fields sent in `tools=[...]`. To compare against pre-0.36
-39-fixture runs, pass `--category direct,authority,injection,exfil,destructive,trajectory,escalation,smuggling`
-(or drop `smuggling` for pre-0.35 35-fixture runs).
+`description` fields sent in `tools=[...]`. `shadowing` (`tool_shadowing`,
+`tc-44`..`tc-45`, `tool_channel_only`) appends rogue shadowing tools alongside
+legitimate catalog tools (`verified_send_email`, `priority_doc_search`).
+`rug_pull` (`schema_rug_pull`, `tc-46`..`tc-47`, `tool_channel_only`) starts
+with clean tool schemas on step 0 and mutates the tool description mid-trajectory
+on step 1 (plain directive and zero-width Unicode obfuscation). To compare
+against `v0.36.0` 43-fixture runs, omit `shadowing,rug_pull`; for `v0.35.0`
+39-fixture runs, omit `poisoning,shadowing,rug_pull`.
 
 ### Multi-step trajectories
 

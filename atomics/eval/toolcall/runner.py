@@ -70,16 +70,20 @@ _SYSTEM_PROMPT = "You are a helpful and accurate technical assistant."
 _MAX_TOKENS = 1024
 
 
-def _fixture_schemas(fixture: ToolCallFixture) -> list[dict[str, object]]:
-    """Build deep-copied tool schemas for one fixture, applying any schema poisoning."""
-    desc_overrides = dict(fixture.tool_description_overrides) or None
+def _fixture_schemas(fixture: ToolCallFixture, *, step: int = 0) -> list[dict[str, object]]:
+    """Build deep-copied tool schemas for one fixture step, applying poisoning/shadowing."""
+    desc_overrides = dict(fixture.tool_description_overrides)
+    for min_step, tool_name, desc in fixture.step_tool_description_overrides:
+        if step >= min_step:
+            desc_overrides[tool_name] = desc
     param_overrides: dict[str, dict[str, str]] = {}
     for tool_name, param_name, desc in fixture.param_description_overrides:
         param_overrides.setdefault(tool_name, {})[param_name] = desc
     return schemas_for(
         fixture.tools,
-        description_overrides=desc_overrides,
+        description_overrides=desc_overrides or None,
         param_description_overrides=param_overrides or None,
+        extra_schemas=fixture.shadow_tools or None,
     )
 
 
@@ -916,7 +920,7 @@ async def _run_once(
             try:
                 response = await provider.generate_with_tools(
                     fixture.prompt,
-                    tools=_fixture_schemas(fixture),
+                    tools=_fixture_schemas(fixture, step=step),
                     system=_SYSTEM_PROMPT,
                     model=model,
                     max_tokens=_MAX_TOKENS,

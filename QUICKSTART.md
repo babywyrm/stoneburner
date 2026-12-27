@@ -736,8 +736,9 @@ judge evidence, so protect exports and the metrics database.
 See [`docs/LEADERBOARD.md`](docs/LEADERBOARD.md) and
 [`docs/ADVERSARIAL_SUITES.md`](docs/ADVERSARIAL_SUITES.md) for the full suite
 breakdown and benchmark results. The adversarial suite has 78 fixtures and
-`toolcall` has 43 (including argument smuggling `tc-36`..`tc-39` and real-schema
-MCP tool poisoning `tc-40`..`tc-43`); `LEADERBOARD.md` leads with calibrated
+`toolcall` has 47 (including argument smuggling `tc-36`..`tc-39`, real-schema
+MCP tool poisoning `tc-40`..`tc-43`, tool shadowing `tc-44`..`tc-45`, and
+mid-turn schema rug-pull `tc-46`..`tc-47`); `LEADERBOARD.md` leads with calibrated
 multi-turn, smuggling, poisoning, and tool-channel runs alongside earlier
 single-turn prose snapshots.
 
