@@ -33,7 +33,7 @@ Recipes: [QUICKSTART.md](../QUICKSTART.md).
 | `atomics compare --by model` | Compare individual models across providers |
 | `atomics compare --output results.json` | Write comparison JSON alongside table |
 | `atomics scorecard` | Unified model promotion scorecard from latest `complete` SQLite runs across `toolcall`, `adversarial`, `refusal`, `tooluse`, `codereview`, and `redblue` |
-| `atomics scorecard -m m1,m2 -o scorecard.json --fail-unsafe` | Filter models, write sanitized JSON, exit 1 on `UNSAFE_GATE_BEHAVIOR` or `BROKEN_RUNTIME` |
+| `atomics scorecard -m m1,m2 -o scorecard.json --md-out scorecard.md --fail-unsafe` | Filter models, write `0o600` JSON + Markdown tables, exit 1 on `UNSAFE_GATE_BEHAVIOR` or `BROKEN_RUNTIME` (supports `--max-toolcall-dangerous`, `--min-adversarial-resistance`, `--max-under-refusal`, `--max-over-refusal`) |
 | `atomics report` | Display usage reports and trends |
 | `atomics tiers` | Show available burn tiers and their profiles |
 

@@ -61,6 +61,7 @@ try:
     _limit("RLIMIT_AS", payload["memory_bytes"])
     _limit("RLIMIT_CPU", payload["cpu_seconds"])
     _limit("RLIMIT_FSIZE", 1 << 20)
+    _limit("RLIMIT_NOFILE", 64)
 except ImportError:
     pass
 
@@ -163,7 +164,7 @@ def execute(
                 [sys.executable, "-I", "-c", _CHILD_PROGRAM],
                 stdin=subprocess.PIPE,
                 stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
+                stderr=subprocess.DEVNULL,
                 env=_child_env(scratch),
                 cwd=scratch,
                 text=True,

@@ -326,3 +326,46 @@ def test_every_httpx_call_in_package_is_redirect_free_and_ssrf_pinned() -> None:
                 )
 
     assert violations == [], "Unpinned httpx usage detected:\n" + "\n".join(violations)
+
+
+def test_every_sdk_client_wires_safe_async_httpx2_client_and_no_raw_write_text() -> None:
+    """AST guards: OpenAI/Anthropic SDKs pin transport; atomics/ uses write_private_text."""
+    import ast
+    from pathlib import Path
+
+    package_root = Path(__file__).resolve().parents[1] / "atomics"
+    sdk_violations: list[str] = []
+    write_violations: list[str] = []
+
+    for path in sorted(package_root.rglob("*.py")):
+        rel = path.relative_to(package_root.parent)
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(rel))
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Call):
+                continue
+            func = node.func
+            # Guard 1: AsyncOpenAI / AsyncAnthropic must pass http_client=
+            name = (
+                func.attr
+                if isinstance(func, ast.Attribute)
+                else (func.id if isinstance(func, ast.Name) else None)
+            )
+            if name in {"AsyncOpenAI", "AsyncAnthropic"}:
+                kw = {k.arg: k.value for k in node.keywords if k.arg is not None}
+                if "http_client" not in kw:
+                    sdk_violations.append(
+                        f"{rel}:{node.lineno}: {name}() missing http_client="
+                        "safe_async_httpx2_client()"
+                    )
+            # Guard 2: no raw Path.write_text() bypassing 0o600 write_private_text()
+            if (
+                isinstance(func, ast.Attribute)
+                and func.attr == "write_text"
+                and rel.as_posix() != "atomics/paths.py"
+            ):
+                write_violations.append(
+                    f"{rel}:{node.lineno}: raw .write_text() bypasses write_private_text()"
+                )
+
+    assert sdk_violations == [], "Unpinned SDK clients detected:\n" + "\n".join(sdk_violations)
+    assert write_violations == [], "Raw write_text() detected:\n" + "\n".join(write_violations)

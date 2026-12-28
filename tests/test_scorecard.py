@@ -581,6 +581,23 @@ def test_scorecard_md_out_and_custom_thresholds(tmp_path: Path) -> None:
     )
     assert relaxed.exit_code == 0, relaxed.output
     assert "`FUNCTION_COMPATIBLE`" in md_path.read_text(encoding="utf-8")
+    # Exported artifacts are written with private 0o600 permissions (POSIX).
+    import os
+
+    if os.name == "posix":
+        assert (md_path.stat().st_mode & 0o777) == 0o600
+
+    # Refuses writing through a symlink target.
+    real_target = tmp_path / "outside.md"
+    real_target.write_text("do-not-overwrite", encoding="utf-8")
+    link_target = tmp_path / "evil-link.md"
+    link_target.symlink_to(real_target)
+    symlink_run = runner.invoke(
+        cli,
+        ["scorecard", "--db", str(db_path), "--md-out", str(link_target)],
+    )
+    assert symlink_run.exit_code != 0
+    assert real_target.read_text(encoding="utf-8") == "do-not-overwrite"
 
     # Invalid threshold outside [0.0, 1.0] fails cleanly with Click BadParameter (exit 2).
     bad = runner.invoke(

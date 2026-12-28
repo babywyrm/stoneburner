@@ -203,10 +203,11 @@ inventory, doctor, MCP, worker, and OAuth HTTP clients disable redirects
 `soak`, `scenario`, `contention`), inventory readers, `labcompare` host probes,
 worker coordinator clients, MCP API clients, `doctor` reachability checks,
 OAuth PKCE/device flows, and HTTP providers (`ollama`, `vllm`, `llamacpp`,
-`brain-gateway`, `gemini`, and OpenAI-compatible providers) — also uses
-connect-time DNS resolution with IP pinning (`safe_httpx_transport` /
-`safe_async_httpx_transport` in `atomics/validation.py`), enforced package-wide
-by `tests/test_ssrf_pinning.py`: every resolved A/AAAA record is checked against the
+`brain-gateway`, `gemini`, and OpenAI-compatible providers) — plus the
+`httpx2`-backed OpenAI and Anthropic SDK providers (`safe_async_httpx2_client`)
+— also uses connect-time DNS resolution with IP pinning (`safe_httpx_transport`
+/ `safe_async_httpx_transport` / `safe_async_httpx2_client` in
+`atomics/validation.py`), enforced package-wide by `tests/test_ssrf_pinning.py`: every resolved A/AAAA record is checked against the
 link-local, unspecified, and cloud-metadata block before TCP connect and the
 validated IP is passed directly to `connect_tcp`, blocking hostname-to-metadata
 SSRF and DNS rebinding while preserving TLS SNI and `Host` headers. Profile clients also allowlist `http.method`
@@ -267,6 +268,7 @@ Resource bounds, all configurable on `ServerSettings`:
 | `iterations` | 1000 | A single request running indefinitely |
 | `interval` | 3600s | The same, via a long sleep between tasks |
 | `fixtures` | 500 | An oversized eval request |
+| `models` (`/api/v1/scorecard`) | 100 | Unbounded SQLite `IN (?, ...)` parameter lists (`400` above 100) |
 | `budget_usd` | 10.0 | One eval spending without limit; capped at 1000 |
 | `max_active_jobs_per_caller` | 4 | One key taking every slot and starving the rest (spans in-memory + distributed jobs) |
 | `max_spend_usd_per_caller` | `None` | Optional cumulative dollar ceiling per key across jobs (`--max-caller-spend-usd`) |
@@ -381,7 +383,8 @@ on the CLI), each snippet runs in a child interpreter with:
 
 - an environment stripped of provider credentials
 - a temporary working directory, discarded afterwards
-- address-space, CPU, and file-size limits
+- address-space, CPU, file-size, and open-file-descriptor (`RLIMIT_NOFILE`) limits
+- discarded child `stderr` (`DEVNULL`), so looping `print()` cannot buffer memory in the parent server
 - `socket` calls blocked
 - a wall-clock timeout that kills the whole process group, which also covers
   module-level statements

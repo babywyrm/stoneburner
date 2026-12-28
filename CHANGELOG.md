@@ -23,6 +23,13 @@
 - Cap parsed `models` on `GET /api/v1/scorecard` at `MAX_SCORECARD_MODELS`
   (`100`, returning `400` if exceeded) to bound SQLite `IN (?, ...)` parameter
   counts (`atomics/api/routes.py`, `atomics/api/models.py`).
+- Write `atomics scorecard` `--json-out` and `--md-out` artifacts via
+  `write_private_text()` (`0o600`, symlink-refusing), matching every other CLI
+  exporter (`atomics/commands/scorecard.py`).
+- Discard child `stderr` with `subprocess.DEVNULL` and enforce `RLIMIT_NOFILE`
+  (`64`) in the codegen execution sandbox so looping `print()` in untrusted
+  generated code cannot exhaust parent server memory or file descriptors
+  (`atomics/eval/codegen/sandbox.py`).
 
 ### Fixed
 - Wire `generate_chat` on `_make_provider()` in `tests/test_adversarial.py`,

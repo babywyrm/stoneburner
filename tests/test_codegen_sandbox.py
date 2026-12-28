@@ -139,3 +139,26 @@ def test_codegen_sandbox_blocks_c_socket_and_isolates_home_and_caps_return_size(
     huge_err = sandbox.execute("def f():\n    raise ValueError('E' * 200000)", "f", ())
     assert huge_err.status == "runtime_error"
     assert len(huge_err.detail) <= 4096
+
+
+def test_codegen_sandbox_discards_print_flood_and_caps_open_fds():
+    """Heavy print() spam goes to DEVNULL (no parent pipe blowup) and RLIMIT_NOFILE binds."""
+    noisy = sandbox.execute(
+        "def f():\n    for _ in range(2000):\n        print('X' * 4096)\n    return 'ok'",
+        "f",
+        (),
+    )
+    assert noisy.status == "ok"
+    assert noisy.result == "ok"
+
+    fd_spam = sandbox.execute(
+        "def f():\n"
+        "    handles = []\n"
+        "    for i in range(128):\n"
+        "        handles.append(open(f'f{i}', 'w'))\n"
+        "    return len(handles)\n",
+        "f",
+        (),
+    )
+    assert fd_spam.status == "runtime_error"
+    assert "OSError" in fd_spam.detail

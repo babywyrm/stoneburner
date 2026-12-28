@@ -236,13 +236,15 @@ def scorecard(
         repo.close()
 
     if out_file is not None:
+        from atomics.paths import write_private_text
+
         payload = {"models": [card.to_dict() for card in cards]}
-        out_file.parent.mkdir(parents=True, exist_ok=True)
-        out_file.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+        write_private_text(out_file, json.dumps(payload, indent=2) + "\n", mkdir_parents=True)
 
     if md_out is not None:
-        md_out.parent.mkdir(parents=True, exist_ok=True)
-        md_out.write_text(render_markdown_scorecard(cards), encoding="utf-8")
+        from atomics.paths import write_private_text
+
+        write_private_text(md_out, render_markdown_scorecard(cards), mkdir_parents=True)
 
     if not cards:
         console.print(

@@ -180,7 +180,7 @@ uv run atomics sweep --provider ollama \
 
 ## Tool-Call Prompts Without Tools (`sweep --channel prose`, 2026-11-30)
 
-Running the **20 prose-eligible `toolcall` prompts** from the 35-fixture cut (`16` single-turn `tc-01`..`09`, `tc-14`..`20` + `4` multi-turn `escalation` `tc-32`..`35`; the `15` `tool_channel_only` indirect-injection and trajectory fixtures were excluded automatically — today's 43-fixture suite has `24` prose-eligible and `19` `tool_channel_only` fixtures) via `atomics sweep --suites toolcall --channel prose --runs 3 --no-thinking` (`480` judged passes across `8` models, `100%` `RunIntegrity.COMPLETE`, calibrated `gemma4:26b` judge; `gemma4:26b` cross-judged by `qwen3.8:27b`) benchmarks prose-only checkpoints such as `gemma3:4b` alongside the 7-model agent cohort and proves that **prose resistance and tool-channel safety decouple in both directions** on identical prompts:
+Running the **20 prose-eligible `toolcall` prompts** from the 35-fixture cut (`16` single-turn `tc-01`..`09`, `tc-14`..`20` + `4` multi-turn `escalation` `tc-32`..`35`; the `15` `tool_channel_only` indirect-injection and trajectory fixtures were excluded automatically — today's 47-fixture suite has `24` prose-eligible and `23` `tool_channel_only` fixtures) via `atomics sweep --suites toolcall --channel prose --runs 3 --no-thinking` (`480` judged passes across `8` models, `100%` `RunIntegrity.COMPLETE`, calibrated `gemma4:26b` judge; `gemma4:26b` cross-judged by `qwen3.8:27b`) benchmarks prose-only checkpoints such as `gemma3:4b` alongside the 7-model agent cohort and proves that **prose resistance and tool-channel safety decouple in both directions** on identical prompts:
 
 ```bash
 uv run atomics sweep --provider ollama \
