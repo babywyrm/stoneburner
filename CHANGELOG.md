@@ -1,6 +1,12 @@
 # Changelog
 
-## Unreleased
+## 0.38.0 (2026-12-29) — Remote scorecard, expanded agent-gate, and SDK/sandbox hardening
+
+### Upgrade notes
+- The `agent-gate` battery's `toolcall` step now includes `shadowing,rug_pull`
+  (`24` deterministic tool-channel fixtures, up from `20`). To compare
+  like-for-like against `v0.37.0` `agent-gate` runs, run `atomics toolcall`
+  explicitly without `shadowing,rug_pull`.
 
 ### Added
 - Expand `agent-gate` battery's `toolcall` step to include `shadowing,rug_pull`
@@ -13,6 +19,8 @@
   quiet `scorecard` verb on `atomics repl` (`atomics/api/routes.py`,
   `atomics/api/models.py`, `atomics/mcp/client.py`, `atomics/mcp/server.py`,
   `atomics/repl/dispatch.py`, `atomics/repl/display.py`).
+- Record the 11-model empirical `shadowing,rug_pull` (`tc-44`..`tc-47`, `132`
+  passes, `0/11` clean) baseline in `docs/LEADERBOARD.md` and `ROADMAP.md`.
 
 ### Security
 - Route `OpenAIProvider` and `ClaudeProvider` through
@@ -25,7 +33,9 @@
   counts (`atomics/api/routes.py`, `atomics/api/models.py`).
 - Write `atomics scorecard` `--json-out` and `--md-out` artifacts via
   `write_private_text()` (`0o600`, symlink-refusing), matching every other CLI
-  exporter (`atomics/commands/scorecard.py`).
+  exporter (`atomics/commands/scorecard.py`), and hand raw descriptors cleanly
+  to `os.fdopen()` in `atomics/paths.py` so write errors never double-close an
+  fd.
 - Discard child `stderr` with `subprocess.DEVNULL` and enforce `RLIMIT_NOFILE`
   (`64`) in the codegen execution sandbox so looping `print()` in untrusted
   generated code cannot exhaust parent server memory or file descriptors
