@@ -2015,3 +2015,103 @@ class TestAccessLogWorkerSpendAndDiscoveryHardening:
         assert "--deny-private-egress" in server_help
         worker_help = runner.invoke(worker_cmd, ["--help"]).output
         assert "--deny-private-egress" in worker_help
+
+
+class TestRequestBodyLimitMiddleware:
+    """Direct ASGI tests for Content-Length and chunked stream caps."""
+
+    @staticmethod
+    def _run_asgi(app, scope, chunks: list[bytes]) -> list[dict]:
+        import asyncio
+
+        sent: list[dict] = []
+        queue = list(chunks)
+
+        async def receive():
+            if queue:
+                body = queue.pop(0)
+                return {"type": "http.request", "body": body, "more_body": bool(queue)}
+            return {"type": "http.request", "body": b"", "more_body": False}
+
+        async def send(msg):
+            sent.append(msg)
+
+        asyncio.run(app(scope, receive, send))
+        return sent
+
+    @staticmethod
+    async def _echo_app(scope, receive, send):
+        from starlette.responses import JSONResponse
+
+        total = 0
+        while True:
+            msg = await receive()
+            if msg["type"] == "http.request":
+                total += len(msg.get("body", b""))
+                if not msg.get("more_body", False):
+                    break
+        resp = JSONResponse({"received": total})
+        await resp(scope, receive, send)
+
+    def test_invalid_and_negative_content_length_return_400(self):
+        from atomics.api.headers import RequestBodyLimitMiddleware
+
+        mw = RequestBodyLimitMiddleware(self._echo_app, max_bytes=16)
+        for bad in (b"not-a-number", b"-5", b"\xff"):
+            sent = self._run_asgi(
+                mw,
+                {"type": "http", "headers": [(b"content-length", bad)]},
+                [b"hi"],
+            )
+            assert sent[0]["status"] == 400
+            assert b"Invalid Content-Length" in sent[1]["body"]
+
+    def test_declared_content_length_over_cap_returns_413(self):
+        from atomics.api.headers import RequestBodyLimitMiddleware
+
+        mw = RequestBodyLimitMiddleware(self._echo_app, max_bytes=16)
+        sent = self._run_asgi(
+            mw,
+            {"type": "http", "headers": [(b"content-length", b"32")]},
+            [b"x" * 32],
+        )
+        assert sent[0]["status"] == 413
+        assert b"exceeds maximum of 16 bytes" in sent[1]["body"]
+
+    def test_chunked_stream_within_and_over_cap(self):
+        from atomics.api.headers import RequestBodyLimitMiddleware
+
+        mw = RequestBodyLimitMiddleware(self._echo_app, max_bytes=10)
+        ok = self._run_asgi(mw, {"type": "http", "headers": []}, [b"12345", b"67890"])
+        assert ok[0]["status"] == 200
+        assert b'"received":10' in ok[1]["body"]
+
+        too_big = self._run_asgi(mw, {"type": "http", "headers": []}, [b"12345", b"678901"])
+        assert too_big[0]["status"] == 413
+        assert b"exceeds maximum of 10 bytes" in too_big[1]["body"]
+
+    def test_non_http_scope_passes_through(self):
+        from atomics.api.headers import RequestBodyLimitMiddleware
+
+        seen: list[str] = []
+
+        async def lifespan_app(scope, _receive, _send):
+            seen.append(scope["type"])
+
+        mw = RequestBodyLimitMiddleware(lifespan_app, max_bytes=10)
+        self._run_asgi(mw, {"type": "lifespan"}, [])
+        assert seen == ["lifespan"]
+
+    def test_http_413_after_response_started_reraises(self):
+        from fastapi import HTTPException
+
+        from atomics.api.headers import RequestBodyLimitMiddleware
+
+        async def late_read_app(_scope, receive, send):
+            await send({"type": "http.response.start", "status": 200, "headers": []})
+            await receive()
+
+        mw = RequestBodyLimitMiddleware(late_read_app, max_bytes=4)
+        with pytest.raises(HTTPException) as exc_info:
+            self._run_asgi(mw, {"type": "http", "headers": []}, [b"123456"])
+        assert exc_info.value.status_code == 413
