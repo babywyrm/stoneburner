@@ -1,5 +1,23 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- Surface `GET /api/v1/scorecard` in a full-width, read-only **Model scorecard**
+  card on `/dashboard` (pure `createElement` + `textContent`, zero `innerHTML`,
+  under the per-response CSP nonce), displaying Compatibility Vocabulary
+  verdicts and `toolcall` `dangerous_any_run_rate` alongside per-suite scores
+  (`atomics/api/dashboard.py`, `docs/API_SERVER.md`).
+- Expose `tooluse` (benign tool competence + abstention, judge-free) across the
+  full remote surface: `POST /api/v1/evals`, `POST /api/v1/sweeps`, MCP
+  `submit_eval` / `submit_sweep`, REPL, and `atomics distributed run --suite
+  tooluse`, with `on_phase` / `on_fixture_done` live progress streaming and
+  per-attempt score, token, and latency reporting
+  (`atomics/eval/tooluse/runner.py`, `atomics/api/_runners.py`,
+  `atomics/api/_sweep.py`, `atomics/api/models.py`,
+  `atomics/api/job_progress.py`, `atomics/commands/distributed.py`,
+  `atomics/mcp/server.py`).
+
 ## 0.38.0 (2026-12-29) — Remote scorecard, expanded agent-gate, and SDK/sandbox hardening
 
 ### Upgrade notes
