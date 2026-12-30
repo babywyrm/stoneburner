@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.39.0 (2026-12-30) — Dashboard scorecard, remote tooluse, and budget enforcement
 
 ### Added
 - Surface `GET /api/v1/scorecard` in a full-width, read-only **Model scorecard**
@@ -17,6 +17,16 @@
   `atomics/api/_sweep.py`, `atomics/api/models.py`,
   `atomics/api/job_progress.py`, `atomics/commands/distributed.py`,
   `atomics/mcp/server.py`).
+
+### Fixed
+- Exclude judge-free `tooluse` from sweep calibration rubric lookups so mixed
+  sweeps (such as `adversarial` + `tooluse`) preserve the judged suite's
+  calibration rubric instead of spuriously resolving `quality`
+  (`atomics/api/_sweep.py`).
+- Propagate `EvalBudgetExceededError` out of `tooluse` and `gauntlet` runners
+  so hitting a spend or token ceiling aborts immediately and surfaces to
+  `JobManager` rather than continuing through remaining fixtures or models as
+  error rows (`atomics/eval/tooluse/runner.py`, `atomics/eval/gauntlet.py`).
 
 ## 0.38.0 (2026-12-29) — Remote scorecard, expanded agent-gate, and SDK/sandbox hardening
 

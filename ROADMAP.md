@@ -10,7 +10,7 @@ endpoint-scanning idea belongs in mcpnuke, not here.
 
 ## Next release
 
-Current release is **0.38.0** — remote scorecard, expanded agent-gate, and SDK/sandbox hardening.
+Current release is **0.39.0** — dashboard scorecard, remote tooluse, and budget enforcement.
 Git history was rewritten once on 2026-10-21 to remove
 private lab hosts; every tag was re-pointed for that and must never be
 re-pointed again. Do not mix a feature into a tag commit. `v0` is the floating
