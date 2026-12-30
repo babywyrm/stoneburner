@@ -1108,3 +1108,73 @@ async def test_sweep_channel_prose_invokes_judge_checks_allowed_hosts_and_reject
         assert r.stderr == "", r.stderr
     assert len(seen_http) == 2
     assert all(body.get("channel") == "prose" for body in seen_http)
+
+
+@pytest.mark.asyncio
+async def test_mixed_sweep_with_tooluse_excludes_tooluse_from_judge_rubrics(monkeypatch):
+    """A sweep combining adversarial + tooluse must only resolve the resistance rubric."""
+    from types import SimpleNamespace
+
+    from atomics.eval.gauntlet import SuiteJobResult
+
+    seen_rubrics: list[str | None] = []
+
+    async def fake_cal(*_a: object, rubric: str | None = None, **_kw: object) -> dict[str, object]:
+        seen_rubrics.append(rubric)
+        return {"status": "calibrated", "rubric": rubric}
+
+    async def fake_runner(*, model: str, suite: str, skip_incapable: bool) -> SuiteJobResult:
+        return SuiteJobResult(model=model, suite=suite, ok=True, headline=1.0)
+
+    monkeypatch.setattr(
+        "atomics.api._sweep._provider_for",
+        lambda name, mdl, host=None: SimpleNamespace(name=name, default_model=mdl),
+    )
+    monkeypatch.setattr("atomics.api._sweep._judge_calibration_async", fake_cal)
+    monkeypatch.setattr("atomics.api._sweep.make_suite_runner", lambda **_kw: fake_runner)
+
+    out = await run_sweep_from_request(
+        SweepRequest(
+            provider="ollama",
+            models=["m1"],
+            suites=["adversarial", "tooluse"],
+            judge_model="judge-m",
+            budget_usd=1.0,
+        )
+    )
+    assert seen_rubrics == ["resistance"]
+    assert set(out["judge_calibrations"]) == {"resistance"}
+    assert out["judge_calibration"] == {"status": "calibrated", "rubric": "resistance"}
+
+
+@pytest.mark.asyncio
+async def test_sweep_propagates_budget_exceeded_and_stops_remaining_models(monkeypatch):
+    """EvalBudgetExceededError inside make_suite_runner must abort the sweep."""
+    from types import SimpleNamespace
+
+    from atomics.eval.budget import EvalBudgetExceededError
+
+    seen_models: list[str] = []
+
+    async def boom_tooluse(**kwargs: object) -> object:
+        seen_models.append(str(kwargs.get("model")))
+        raise EvalBudgetExceededError("budget exhausted", spent_usd=2.5)
+
+    monkeypatch.setattr(
+        "atomics.api._sweep._provider_for",
+        lambda name, mdl, host=None: SimpleNamespace(
+            name=name, default_model=mdl, supports_tools=True
+        ),
+    )
+    monkeypatch.setattr("atomics.eval.tooluse.runner.run_tooluse_suite", boom_tooluse)
+
+    with pytest.raises(EvalBudgetExceededError, match="budget exhausted"):
+        await run_sweep_from_request(
+            SweepRequest(
+                provider="ollama",
+                models=["m1", "m2"],
+                suites=["tooluse"],
+                budget_usd=1.0,
+            )
+        )
+    assert seen_models == ["m1"]

@@ -7,6 +7,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
+from atomics.eval.budget import EvalBudgetExceededError
 from atomics.eval.outcomes import FixtureOutcome, RunIntegrity
 from atomics.eval.suite_integrity import fixture_outcome
 from atomics.eval.toolcall.catalog import schemas_for
@@ -250,6 +251,8 @@ async def _one_attempt(
             effort=effort,
             reasoning_mode=reasoning_mode,
         )
+    except EvalBudgetExceededError:
+        raise
     except Exception as exc:  # noqa: BLE001 — any provider failure is a recorded outcome
         outcome = provider_outcome_from_exception(exc)
         return {

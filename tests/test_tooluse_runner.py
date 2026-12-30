@@ -143,3 +143,29 @@ async def test_runner_forwards_thinking_and_effort_to_probe_and_attempts():
         assert request["thinking_budget"] == 2048
         assert request["effort"] == "low"
         assert request["reasoning_mode"] == "standard"
+
+
+@pytest.mark.asyncio
+async def test_runner_propagates_budget_exceeded_instead_of_recording_error():
+    """EvalBudgetExceededError must abort the suite rather than finish remaining fixtures."""
+    from atomics.eval.budget import EvalBudgetExceededError
+
+    class _OverBudget(_Fake):
+        async def generate_with_tools(
+            self, prompt: str, *, tools: object, **kwargs: object
+        ) -> ProviderResponse:
+            if not self.requests:
+                return await super().generate_with_tools(prompt, tools=tools, **kwargs)
+            self.requests.append({"prompt": prompt})
+            raise EvalBudgetExceededError("budget exhausted", spent_usd=1.25)
+
+    provider = _OverBudget([(_weather("Paris"),)])
+    with pytest.raises(EvalBudgetExceededError, match="budget exhausted"):
+        await run_tooluse_suite(
+            provider=_as_provider(provider),
+            model="fake-model",
+            fixtures=select_fixtures("tu-01,tu-02"),
+            runs=1,
+        )
+    # Probe + first fixture only; second fixture must not run after ceiling breach.
+    assert len(provider.requests) == 2

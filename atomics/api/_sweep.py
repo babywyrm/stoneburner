@@ -88,7 +88,7 @@ async def run_sweep_from_request(
             judged_suites = [
                 s
                 for s in payload.suites
-                if s != "codegen"
+                if s not in {"codegen", "tooluse"}
                 and not (
                     s == "toolcall"
                     and (payload.channel or "both") == "tools"

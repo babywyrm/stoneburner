@@ -19,6 +19,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Literal, Protocol, TypeVar
 
+from atomics.eval.budget import EvalBudgetExceededError
 from atomics.eval.fixtures import EVAL_FIXTURES
 from atomics.eval.intervals import paired_interval
 from atomics.eval.outcomes import RunStatus
@@ -595,6 +596,8 @@ def make_suite_runner(
                 reasoning_mode=reasoning_mode,
                 skip_incapable=skip_incapable,
             )
+        except EvalBudgetExceededError:
+            raise
         except Exception as exc:
             err = sanitize_error(exc)[:200]
             logger.warning("[gauntlet] %s %s failed: %s", model, suite, err)
@@ -1047,6 +1050,8 @@ async def run_model_sweep(
                 error=job.error,
                 provider=provider_name,
             )
+        except EvalBudgetExceededError:
+            raise
         except Exception as exc:
             err = sanitize_error(exc)[:200]
             logger.warning("[gauntlet] Model %s failed: %s", model, err)
