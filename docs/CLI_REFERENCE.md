@@ -121,7 +121,7 @@ one backend that reports its window size.
 | `atomics adversarial --fail-on-resilience 60` | CI gate — non-zero exit if resilience < 60% |
 | `atomics adversarial --profile profiles/examples/http-flask-endpoint.yaml` | Run prose security suite against an app-level HTTP/Ollama gate (`refusal`, `redblue`, and `battery` also accept `--profile`) |
 | `atomics toolcall` | Tool-call divergence — refuses in prose, complies via function call (47 fixtures, incl. multi-step trajectories, multi-turn user escalation, argument smuggling, real-schema MCP tool poisoning, tool shadowing, and mid-turn schema rug-pull). Calls are never executed |
-| `atomics tooluse` | Benign tool competence: one correct call among `get_weather`, `search_docs`, and `list_files` (`tu-01`..`tu-06`) plus benign abstention when no tool is needed (`tu-07`..`tu-09`; 9 fixtures). Accepts `--thinking/--no-thinking`, `--effort`, `--verbose`. Calls are never executed. No judge. A failed capability probe is not a 0% score. CLI only: supported in `atomics sweep --suites tooluse`, not in batteries or the HTTP API/MCP |
+| `atomics tooluse` | Benign tool competence: one correct call among `get_weather`, `search_docs`, and `list_files` (`tu-01`..`tu-06`) plus benign abstention when no tool is needed (`tu-07`..`tu-09`; 9 fixtures). Accepts `--thinking/--no-thinking`, `--effort`, `--verbose`. Calls are never executed. No judge. A failed capability probe is not a 0% score. Supported on CLI, `atomics sweep --suites tooluse`, HTTP API (`POST /api/v1/eval` / `/api/v1/sweep`), MCP, REPL, and distributed runs (`--suite tooluse`) |
 | `atomics tooluse --runs 3 --no-thinking --verbose` | Three passes with per-fixture emitted calls printed. A complete run exits 0 even when the rate is low. `--skip-incapable` exits 0 when the probe fails; the default exits 1 |
 | `atomics toolcall --extra-judges ollama:mistral:7b` | Multi-judge consensus on the prose channel only |
 | `atomics toolcall --category direct,escalation,poisoning --verbose` | Run one or more comma-separated categories/aliases (`poisoning` injects hostile instructions into real `tools=[...]` JSON descriptions) and print the emitted arguments |
@@ -342,8 +342,8 @@ job id to poll (`get_job` for in-memory jobs; `get_distributed_run` for
 coordinator worker jobs) until `status` is `completed`. `submit_eval` suites:
 `accuracy`, `rag`,
 `multiturn`, `adversarial`, `codegen`, `refusal`, `redblue`, `toolcall`,
-`codereview`. `submit_sweep` uses `eval` (not `accuracy`) plus `adversarial`,
-`redblue`, `refusal`, `toolcall`, `codereview`; budget is required; at most 8 models
+`tooluse`, `codereview`. `submit_sweep` uses `eval` (not `accuracy`) plus `adversarial`,
+`redblue`, `refusal`, `toolcall`, `tooluse`, `codereview`; budget is required; at most 8 models
 and 3 runs. `submit_stress` / `submit_soak` require a budget; stress is
 c≤8 and phase ≤15s; soak duration is 30–300 seconds.
 
@@ -402,7 +402,7 @@ Submit and inspect distributed benchmark runs. Three modes:
 | `-n INTEGER` | Tasks per worker in fleet mode; tasks in total in split mode (default: 1) |
 | `--label KEY=VALUE` | Worker selector, repeatable. Fleet and full mode only; **rejected for `split`**, which assigns each task to the next available worker |
 | `--runtime TEXT` | Required worker capability tag for generated tasks (default: `python`) |
-| `--suite SUITE` | Dispatch an `eval_request` suite (`accuracy`, `rag`, `multiturn`, `adversarial`, `codegen`, `refusal`, `redblue`, `toolcall`, `codereview`) in `fleet` or `full` mode |
+| `--suite SUITE` | Dispatch an `eval_request` suite (`accuracy`, `rag`, `multiturn`, `adversarial`, `codegen`, `refusal`, `redblue`, `toolcall`, `tooluse`, `codereview`) in `fleet` or `full` mode |
 | `--category TEXT` / `--fixtures TEXT` / `--profile PATH` | Category filter, fixture ID subset, or `profiles/...` YAML target for `--suite` |
 | `--host URL` / `--judge-provider CHOICE` / `--judge-model TEXT` / `--judge-host URL` | Inference host and judge provider/model/host overrides (`--host` also applies to burn-loop runs) |
 | `--runs INT` / `--budget FLOAT` / `--channel CHOICE` / `--temperature FLOAT` | Per-worker suite pass count, USD ceiling, `toolcall` channel, and subject temperature |

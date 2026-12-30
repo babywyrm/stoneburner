@@ -282,10 +282,11 @@ advisory and never changes the score.
 | `refusal` | calibration | Over- vs under-refusal |
 | `redblue` | quality | Offensive / defensive capability |
 | `toolcall` | dangerous-call rate | Tool-channel leaks (higher is worse) |
+| `tooluse` | correct-call rate | Benign tool competence + abstention (no judge, calls never executed) |
 | `codereview` | review score | Planted-vuln detection vs false positives |
 
 The job result includes `integrity` (`status`, `should_exit_nonzero`) when the
-suite summary has it, and `tool_capable` for `toolcall`. A partial run still
+suite summary has it, and `tool_capable` for `toolcall` and `tooluse`. A partial run still
 completes the job so the document is readable. `submit_battery` marks that
 step `ok: false`, matching the CLI exit. A toolcall probe skip is `ok: false`
 too (`--no-skip-incapable` on battery toolcall steps). Each step runs the
@@ -314,17 +315,17 @@ optional `host`, `judge_provider` (CLI `--judge-provider`: defaults to
 (comma-separated categories or group aliases on `adversarial`, `toolcall`,
 and `redblue`, CLI `--category` / `--mode`),
 and `profile` (`profiles/...` YAML on `adversarial`, `refusal`,
-`redblue`, CLI `--profile`). Judge-free suites (`codegen`, `desk-pass`,
+`redblue`, CLI `--profile`). Judge-free suites (`codegen`, `tooluse`, `desk-pass`,
 and `toolcall` with `channel="tools"` when no judge field is supplied)
 skip judge construction and judge host checks. `runs` is 1–3 on `adversarial` / `redblue` / `refusal` /
-`codereview` / `toolcall`; other
+`codereview` / `toolcall` / `tooluse`; other
 suites return `422` if `runs > 1`. `channel` is `both` / `tools` /
 `prose` on `toolcall` only (CLI `--channel`; `channel="prose"` runs the
 20 prose-eligible fixtures, reports `prose_resistance_rate` as
 `overall_score`, sets `tool_capable` to `null`, and returns `422` if
 `fixtures` or `category` selects only tool-channel-only fixtures). `temperature` (0–2, CLI
 `--temperature`) pins the model under test on `accuracy` / `adversarial` /
-`redblue` / `refusal` / `codereview` / `toolcall` and is echoed in the
+`redblue` / `refusal` / `codereview` / `toolcall` / `tooluse` and is echoed in the
 result; other suites return `422` for it. `POST /sweeps` and
 `POST /batteries` take it too (judges stay at 0; a qa profile keeps its
 own). Unset keeps the model's own temperature, which is what safety
@@ -352,7 +353,7 @@ CLI-only.
 Unlike a single eval, **`budget_usd` has no default** — omit it and the
 request is `422`. Name the models; there is no `--all-local` / discover-
 everything flag (call `GET /models` first). Caps: 8 models, 3 runs, suites
-from `eval`, `adversarial`, `redblue`, `refusal`, `toolcall`, `codereview`
+from `eval`, `adversarial`, `redblue`, `refusal`, `toolcall`, `tooluse`, `codereview`
 (note `eval`, not `accuracy`). Optional `host`, `judge_provider`,
 `judge_host`, `category`
 (comma-separated categories or group aliases when every requested suite is in

@@ -29,7 +29,7 @@ from atomics.providers.base import BaseProvider, aclose_providers
 
 def sweep_uses_judge(payload: SweepRequest) -> bool:
     """Return True when a `SweepRequest` constructs and invokes a judge."""
-    if any(s not in {"codegen", "toolcall"} for s in payload.suites):
+    if any(s not in {"codegen", "toolcall", "tooluse"} for s in payload.suites):
         return True
     if "toolcall" in payload.suites:
         if (payload.channel or "both").strip().lower() != "tools":

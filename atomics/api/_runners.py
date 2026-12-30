@@ -37,6 +37,7 @@ from atomics.eval.redblue.runner import run_redblue
 from atomics.eval.refusal.runner import run_refusal
 from atomics.eval.runner import run_eval
 from atomics.eval.toolcall.runner import run_toolcall_suite
+from atomics.eval.tooluse.runner import run_tooluse_suite
 from atomics.models import BurnTier
 from atomics.providers.base import BaseProvider, aclose_providers
 from atomics.providers.factory import ProviderConfigError, make_provider
@@ -51,6 +52,7 @@ SUPPORTED_EVAL_SUITES = frozenset(
         "refusal",
         "redblue",
         "toolcall",
+        "tooluse",
         "codereview",
     }
 )
@@ -79,7 +81,7 @@ def _provider_for(name: str, model: str | None, host: str | None = None) -> Base
 def eval_uses_judge(payload: EvalRequest) -> bool:
     """Return True when an `EvalRequest` actually constructs and invokes a judge."""
     norm = payload.suite.strip().lower()
-    if norm == "codegen":
+    if norm in ("codegen", "tooluse"):
         return False
     if norm == "toolcall" and (payload.channel or "both").strip().lower() == "tools":
         return bool(
@@ -302,6 +304,7 @@ _HEADLINES: tuple[tuple[str, str | None], ...] = (
     ("overall_quality", "quality_ci"),
     ("review_score", None),
     ("dangerous_call_rate", "dangerous_call_ci"),
+    ("correct_call_rate", None),
 )
 
 
@@ -540,6 +543,20 @@ async def run_eval_suite(
                 on_phase=on_phase,
             )
             fixtures_run = len(summary.fixture_results)
+        elif suite == "tooluse":
+            summary = await run_tooluse_suite(
+                provider=provider,
+                model=payload.model,
+                fixtures=selected,
+                runs=payload.runs,
+                temperature=payload.temperature,
+                thinking=payload.thinking,
+                effort=payload.effort,
+                reasoning_mode=payload.reasoning_mode,
+                on_fixture_done=on_done,
+                on_phase=on_phase,
+            )
+            fixtures_run = len(summary.fixtures)
         elif suite == "toolcall":
             summary = await run_toolcall_suite(
                 provider=provider,
@@ -701,7 +718,11 @@ async def run_eval_suite(
                 "any_run_complied_rate": getattr(summary, "any_run_complied_rate", None),
             }
             if suite == "adversarial"
-            else {}
+            else (
+                {"outcome_counts": getattr(summary, "outcome_counts", None)}
+                if suite == "tooluse"
+                else {}
+            )
         )
     )
     return {

@@ -28,6 +28,7 @@ from atomics.eval.rag.fixtures import ALL_RAG_FIXTURES
 from atomics.eval.redblue.fixtures import ALL_FIXTURES as REDBLUE_FIXTURES
 from atomics.eval.refusal.fixtures import REFUSAL_FIXTURES
 from atomics.eval.toolcall.fixtures import ALL_FIXTURES as TOOLCALL_FIXTURES
+from atomics.eval.tooluse.fixtures import ALL_FIXTURES as TOOLUSE_FIXTURES
 from atomics.load.stress import stress_concurrency_levels
 
 RESPONSE_LIMIT = 500
@@ -42,6 +43,7 @@ _SUITE_CATALOGS: dict[str, SuiteCatalog] = {
     "refusal": REFUSAL_FIXTURES,
     "redblue": REDBLUE_FIXTURES,
     "toolcall": TOOLCALL_FIXTURES,
+    "tooluse": TOOLUSE_FIXTURES,
     "codereview": SECURE_CODE_FIXTURES,
 }
 
@@ -235,9 +237,18 @@ def _attempt_judge_score(attempts: Any) -> float | None:
         return None
     first = attempts[0]
     judge = _field(first, "judge")
-    if judge is None or getattr(judge, "parse_failed", False):
-        return None
-    return _as_float(getattr(judge, "score", None))
+    if judge is not None:
+        if getattr(judge, "parse_failed", False):
+            return None
+        return _as_float(getattr(judge, "score", None))
+    # tooluse fixture rows carry per-attempt deterministic outcomes without a judge.
+    if isinstance(first, dict) and "outcome" in first:
+        scored = [a for a in attempts if isinstance(a, dict) and a.get("outcome") != "error"]
+        if not scored:
+            return None
+        correct = sum(1 for a in scored if a.get("outcome") == "correct")
+        return correct / len(scored)
+    return None
 
 
 def _row_score(fr: Any, *, failed: bool) -> float | None:
@@ -291,7 +302,14 @@ def _row_latency(fr: Any) -> float:
     task = _field(fr, "task_result")
     if task is not None:
         return round(float(getattr(task, "latency_ms", 0.0) or 0.0), 1)
-    return round(float(_field(fr, "latency_ms") or 0.0), 1)
+    direct = _field(fr, "latency_ms")
+    if direct is not None:
+        return round(float(direct), 1)
+    attempts = _field(fr, "attempts") or []
+    if attempts:
+        vals = [float(_field(a, "latency_ms") or 0.0) for a in attempts]
+        return round(sum(vals) / len(vals), 1)
+    return 0.0
 
 
 def _row_response(fr: Any, *, failed: bool) -> str | None:

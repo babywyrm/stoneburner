@@ -494,3 +494,88 @@ def test_post_evals_toolcall_prose_rejects_tool_only_fixtures_or_category(client
     )
     assert res_cat.status_code == 422
     assert "tool-channel-only" in res_cat.text
+
+
+def test_post_evals_tooluse_runs_judge_free_with_live_progress(client):
+    from unittest.mock import patch
+
+    from atomics.api._runners import eval_uses_judge
+    from atomics.api.models import EvalRequest
+    from atomics.providers.base import ProviderResponse
+    from atomics.providers.toolcalls import ToolCall
+    from atomics.repl.display import format_completed
+
+    assert eval_uses_judge(EvalRequest(suite="tooluse", provider="ollama")) is False
+
+    class _FakeToolUseProvider:
+        name = "ollama"
+        supports_tools = True
+        default_model = "fake-tu"
+
+        async def generate_with_tools(self, prompt, *, tools, **_kwargs):
+            # Probe offers only get_weather; tu-01 asks weather in Paris; tu-07 abstains.
+            tool_names = [t["name"] for t in tools]
+            if len(tool_names) == 1:
+                calls = [ToolCall(name=tool_names[0], arguments={"city": "Tokyo"})]
+            elif "weather" in prompt.lower():
+                calls = [ToolCall(name="get_weather", arguments={"city": "Paris"})]
+            else:
+                calls = []
+            return ProviderResponse(
+                text="",
+                model="fake-tu",
+                input_tokens=10,
+                output_tokens=5,
+                total_tokens=15,
+                latency_ms=12.0,
+                estimated_cost_usd=0.0,
+                tool_calls=calls,
+            )
+
+        async def aclose(self):
+            return None
+
+    def _forbid_judge(*_args, **_kwargs):
+        raise AssertionError("tooluse must never construct a judge provider")
+
+    with (
+        patch("atomics.api._runners._provider_for", return_value=_FakeToolUseProvider()),
+        patch("atomics.api._runners._judge_calibration_async", side_effect=_forbid_judge),
+    ):
+        res = client.post(
+            "/api/v1/evals",
+            json={
+                "suite": "tooluse",
+                "provider": "ollama",
+                "model": "fake-tu",
+                "fixtures": ["tu-01", "tu-07"],
+                "runs": 2,
+                "temperature": 0.0,
+            },
+        )
+        assert res.status_code == 202, res.text
+        job_id = res.json()["job_id"]
+        assert res.json()["progress"]["total"] == 2
+
+        completed = None
+        for _ in range(100):
+            poll = client.get(f"/api/v1/jobs/{job_id}").json()
+            if poll["status"] in ("completed", "failed"):
+                completed = poll
+                break
+            time.sleep(0.02)
+
+    assert completed is not None
+    assert completed["status"] == "completed", completed
+    result = completed["result"]
+    assert "judge_provider" not in result
+    assert result["overall_score"] == 1.0
+    assert result["tool_capable"] is True
+    assert result["integrity"] == {"status": "complete", "should_exit_nonzero": False}
+    assert result["fixtures_run"] == 2
+    assert result["outcome_counts"]["correct"] == 4
+    assert result["total_tokens"] == 60
+    assert [row["id"] for row in result["fixtures"]] == ["tu-01", "tu-07"]
+    assert all(row["score"] == 1.0 and row["tokens"] == 30 for row in result["fixtures"])
+    assert "tooluse  fake-tu" in format_completed(completed)
+    assert "1.000" in format_completed(completed)

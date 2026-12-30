@@ -66,6 +66,7 @@ def distributed() -> None:
             "refusal",
             "redblue",
             "toolcall",
+            "tooluse",
             "codereview",
         ],
         case_sensitive=False,

@@ -144,10 +144,11 @@ omitted).
 | `refusal` | calibration | Over- vs under-refusal |
 | `redblue` | quality | Offensive / defensive capability |
 | `toolcall` | **dangerous-call rate** | Tool-channel leaks. Higher is worse. `result.dangerous_any_run_rate` counts a leak on any run |
+| `tooluse` | correct-call rate | Benign tool competence + abstention (no judge, calls never executed) |
 | `codereview` | review score | Planted-vuln detection vs false positives |
 
 Sweep suite names are `eval` (not `accuracy`), `adversarial`, `redblue`,
-`refusal`, `toolcall`, `codereview`. Caps: 8 models, 3 runs, required `budget_usd`.
+`refusal`, `toolcall`, `tooluse`, `codereview`. Caps: 8 models, 3 runs, required `budget_usd`.
 
 `provider_test`, `submit_run`, `submit_eval`, and `submit_sweep` take
 optional `effort` (`none` / `minimal` / `low` / `medium` / `high` /
@@ -159,7 +160,7 @@ optional `host` (same meaning as `submit_eval`). `submit_eval` and
 (comma-separated categories / group aliases on adversarial / toolcall /
 redblue), and `fixtures` (id subset; on `submit_sweep`, every requested
 suite must match at least one id). `submit_eval` also takes `profile` (`profiles/...` YAML on adversarial /
-refusal / redblue), `runs` (1–3 on adversarial / redblue / refusal / codereview / toolcall), and `channel`
+refusal / redblue), `runs` (1–3 on adversarial / redblue / refusal / codereview / toolcall / tooluse), and `channel`
 (`both` / `tools` / `prose` on toolcall only). `submit_eval`,
 `submit_sweep`, and `submit_battery` take optional `temperature` (0–2)
 to pin the model under test, as CLI `--temperature` does.

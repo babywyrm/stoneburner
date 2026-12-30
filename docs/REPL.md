@@ -75,6 +75,6 @@ as each task finishes, then `N ok  M fail  K tok`.
 `probe`, hours-long soak, contention, and load profiles stay on the CLI.
 
 Sweep / stress / soak still require `budget_usd`. API/REPL sweep suite names are
-`eval` (not `accuracy`), `adversarial`, `redblue`, `refusal`, `toolcall`, and
-`codereview` (`tooluse` sweeps are CLI-only), and `submit_sweep` accepts
+`eval` (not `accuracy`), `adversarial`, `redblue`, `refusal`, `toolcall`,
+`tooluse`, and `codereview`, and `submit_sweep` accepts
 optional `--category` and `--fixtures` subsets.

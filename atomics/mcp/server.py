@@ -188,24 +188,25 @@ def build_server(client: AtomicsApiClient | None = None) -> MCPServer:
 
         Spends provider tokens, for the judge as well as the model under test.
         `suite` is one of `accuracy`, `rag`, `multiturn`, `adversarial`,
-        `codegen`, `refusal`, `redblue`, `toolcall`, or `codereview`.
+        `codegen`, `refusal`, `redblue`, `toolcall`, `tooluse`, or `codereview`.
         `category` is an optional comma-separated category / group alias filter
         on `adversarial`, `toolcall`, or `redblue` (CLI `--category` / `--mode`).
         `budget_usd` caps the combined spend; leave it unset to accept
         the server's default ceiling. `host` is the inference endpoint
         (same meaning as `list_models`). `judge_provider` / `judge_model` /
         `judge_host` configure the judge (defaults to `ollama`; never use the
-        model under test). `profile` is an optional relative
+        model under test; unused for `codegen`, `tooluse`, and `toolcall` with
+        `channel='tools'`). `profile` is an optional relative
         `profiles/...` YAML path on `adversarial`, `refusal`, or `redblue`
         (CLI `--profile`). `runs` is 1–3 on `adversarial`,
-        `redblue`, `refusal`, `codereview`, and `toolcall` only. `channel` is `both`, `tools`, or
-        `prose` on `toolcall` only (CLI `--channel`). `effort` /
-        `reasoning_mode` are the shared reasoning dial (same values as
-        `provider_test`). `temperature` (0–2) pins the model under test on
-        `accuracy`, `adversarial`, `redblue`, `refusal`, `codereview`, and
-        `toolcall`; unset keeps the model's own. Use 0 to compare models, not
-        for safety evidence. Poll `get_job` for live `request` / `progress`
-        and growing `result.fixtures` (every suite).
+        `redblue`, `refusal`, `codereview`, `toolcall`, and `tooluse` only.
+        `channel` is `both`, `tools`, or `prose` on `toolcall` only (CLI
+        `--channel`). `effort` / `reasoning_mode` are the shared reasoning dial
+        (same values as `provider_test`). `temperature` (0–2) pins the model
+        under test on `accuracy`, `adversarial`, `redblue`, `refusal`,
+        `codereview`, `toolcall`, and `tooluse`; unset keeps the model's own.
+        Use 0 to compare models, not for safety evidence. Poll `get_job` for
+        live `request` / `progress` and growing `result.fixtures` (every suite).
         """
         return api.submit_eval(
             suite=suite,
@@ -250,7 +251,8 @@ def build_server(client: AtomicsApiClient | None = None) -> MCPServer:
 
         Spends tokens. `budget_usd` is required. Name the models — there is no
         discover-everything flag; call `list_models` first. `suites` is a list
-        from `eval`, `adversarial`, `redblue`, `refusal`, `toolcall`, `codereview`.
+        from `eval`, `adversarial`, `redblue`, `refusal`, `toolcall`, `tooluse`,
+        `codereview`.
         Optional `category` filters `adversarial`, `toolcall`, or `redblue` by
         comma-separated category or group alias; optional `fixtures` subsets
         fixture IDs across the requested suites; optional `channel` (`both`,

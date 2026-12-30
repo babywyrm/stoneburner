@@ -29,14 +29,17 @@ def test_sweep_rejects_unknown_effort():
         )
 
 
-def test_api_sweep_rejects_cli_only_tooluse_suite():
-    with pytest.raises(ValidationError, match="CLI-only"):
-        SweepRequest(
-            provider="ollama",
-            models=["a"],
-            suites=["tooluse"],
-            budget_usd=1.0,
-        )
+def test_api_sweep_accepts_tooluse_without_judge():
+    from atomics.api._sweep import sweep_uses_judge
+
+    req = SweepRequest(
+        provider="ollama",
+        models=["a"],
+        suites=["tooluse"],
+        budget_usd=1.0,
+    )
+    assert req.suites == ["tooluse"]
+    assert sweep_uses_judge(req) is False
 
 
 def test_sweep_normalizes_effort_and_rejects_unknown_mode():

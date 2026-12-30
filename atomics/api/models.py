@@ -37,10 +37,12 @@ MAX_EVAL_BUDGET_USD = 1000.0
 MAX_SWEEP_MODELS = 8
 MAX_SWEEP_RUNS = 3
 # CLI --runs 3 exists on these suites. Accuracy / multiturn / rag / … are one pass.
-EVAL_RUNS_SUITES = frozenset({"adversarial", "redblue", "refusal", "codereview", "toolcall"})
+EVAL_RUNS_SUITES = frozenset(
+    {"adversarial", "redblue", "refusal", "codereview", "toolcall", "tooluse"}
+)
 # Suites whose runners pin the model's sampling temperature (CLI --temperature).
 EVAL_TEMPERATURE_SUITES = frozenset(
-    {"accuracy", "adversarial", "redblue", "refusal", "codereview", "toolcall"}
+    {"accuracy", "adversarial", "redblue", "refusal", "codereview", "toolcall", "tooluse"}
 )
 EVAL_CHANNELS = frozenset({"both", "tools", "prose"})
 
@@ -320,10 +322,7 @@ class SweepRequest(BaseModel):
     def _known_suites(cls, value: list[str]) -> list[str]:
         from atomics.eval.gauntlet import parse_suites
 
-        parsed = parse_suites(",".join(value))
-        if "tooluse" in parsed:
-            raise ValueError("tooluse is CLI-only")
-        return parsed
+        return parse_suites(",".join(value))
 
     @model_validator(mode="after")
     def _validate_subset(self) -> SweepRequest:

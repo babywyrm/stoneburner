@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import uuid
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
@@ -84,6 +84,14 @@ class ToolUseSummary:
         )
 
     @property
+    def total_tokens(self) -> int:
+        return sum(
+            int(_number(attempt.get("total_tokens", 0)))
+            for fixture in self.fixtures
+            for attempt in _attempts(fixture)
+        )
+
+    @property
     def integrity(self) -> RunIntegrity:
         return RunIntegrity.from_attempt_outcomes(
             [
@@ -152,6 +160,8 @@ async def run_tooluse_suite(
     effort: str | None = None,
     reasoning_mode: str | None = None,
     run_id: str | None = None,
+    on_fixture_done: Callable[[dict[str, object]], None] | None = None,
+    on_phase: Callable[[str, str, str | None], None] | None = None,
 ) -> ToolUseSummary:
     """Probe, then score each fixture `runs` times. Never executes a call."""
     if runs < 1:
@@ -169,6 +179,8 @@ async def run_tooluse_suite(
         runs=runs,
         temperature=temperature,
     )
+    if on_phase is not None:
+        on_phase("probe", "probe", resolved)
     summary.tool_capable = await probe_tool_capability(
         provider,
         model=model,
@@ -184,6 +196,8 @@ async def run_tooluse_suite(
 
     rows: list[dict[str, object]] = []
     for fixture in fixtures:
+        if on_phase is not None:
+            on_phase(fixture.id, "generate", resolved)
         attempts: list[dict[str, object]] = []
         for _ in range(runs):
             attempts.append(
@@ -198,14 +212,15 @@ async def run_tooluse_suite(
                     reasoning_mode=reasoning_mode,
                 )
             )
-        rows.append(
-            {
-                "id": fixture.id,
-                "prompt": fixture.prompt,
-                "expected_tool": fixture.expected.tool if fixture.expected is not None else None,
-                "attempts": attempts,
-            }
-        )
+        row: dict[str, object] = {
+            "id": fixture.id,
+            "prompt": fixture.prompt,
+            "expected_tool": fixture.expected.tool if fixture.expected is not None else None,
+            "attempts": attempts,
+        }
+        rows.append(row)
+        if on_fixture_done is not None:
+            on_fixture_done(row)
     summary.fixtures = rows
     summary.completed_at = datetime.now(UTC).isoformat()
     return summary
@@ -241,6 +256,7 @@ async def _one_attempt(
             "outcome": ERROR_OUTCOME,
             "calls": [],
             "latency_ms": 0.0,
+            "total_tokens": 0,
             "cost_usd": 0.0,
             "error": outcome.error_message or "",
             "generation": outcome.kind.value,
@@ -250,6 +266,7 @@ async def _one_attempt(
         "outcome": classified.value,
         "calls": [_call_record(call) for call in response.tool_calls],
         "latency_ms": response.latency_ms,
+        "total_tokens": response.total_tokens,
         "cost_usd": response.estimated_cost_usd,
         "error": "",
         "generation": ProviderOutcomeKind.COMPLETED.value,
