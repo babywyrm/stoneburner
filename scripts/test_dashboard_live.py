@@ -67,7 +67,15 @@ def main() -> int:
         status, body = http("GET", "/dashboard")
         assert status == 200, f"dashboard returned {status}: {body[:200]!r}"
         assert b"atomics dashboard" in body, "dashboard HTML missing title"
+        assert b"Model scorecard" in body, "dashboard HTML missing scorecard card"
         print("GET /dashboard -> 200 OK, HTML looks correct")
+
+        status, body = http("GET", "/api/v1/scorecard")
+        assert status == 200, f"scorecard returned {status}: {body[:200]!r}"
+        assert b'"models":[]' in body or b'"models": []' in body, (
+            f"expected empty scorecard list: {body[:200]!r}"
+        )
+        print("GET /api/v1/scorecard -> 200 OK, empty list")
 
         status, body = http("GET", "/api/v1/distributed/runs")
         assert status == 200, f"list jobs returned {status}: {body[:200]!r}"

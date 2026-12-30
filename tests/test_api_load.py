@@ -403,3 +403,96 @@ def test_post_soak_hour_long_duration_is_422():
             },
         )
     assert resp.status_code == 422
+
+
+@pytest.mark.asyncio
+async def test_run_soak_from_request_reports_start_then_done():
+    payload = SoakRequest(
+        provider="ollama",
+        model="qwen3:14b",
+        budget_usd=1.0,
+        duration_seconds=30,
+        concurrency=2,
+        sample_interval=10,
+    )
+    job = Job(job_id="sk", kind="soak", status=JobStatus.RUNNING, created_at=0.0)
+    snapshots: list[dict] = []
+    sample = SoakSample(
+        elapsed_seconds=10.0,
+        requests=4,
+        failed=0,
+        aggregate_tps=8.0,
+        avg_latency_ms=100.0,
+        p95_latency_ms=120.0,
+    )
+    result = SoakResult(
+        model="qwen3:14b",
+        provider="ollama",
+        concurrency=2,
+        duration_seconds=30,
+        verdict="STABLE",
+        samples=[sample],
+    )
+
+    async def fake_run(provider, **kwargs):
+        kwargs["on_sample_start"](10.0)
+        snapshots.append(dict(job.progress or {}))
+        kwargs["on_sample"](sample)
+        snapshots.append(
+            {
+                "current": (job.progress or {}).get("current"),
+                "in_flight": (job.progress or {}).get("in_flight"),
+                "samples": list((job.result or {}).get("samples") or []),
+            }
+        )
+        return result
+
+    with (
+        patch("atomics.api._load._provider_for", return_value=SimpleNamespace(name="ollama")),
+        patch("atomics.api._load.run_soak_provider", side_effect=fake_run),
+    ):
+        await run_soak_from_request(payload, job=job)
+
+    assert snapshots[0]["in_flight"] == {"elapsed_seconds": 10.0, "concurrency": 2}
+    assert snapshots[1]["current"] == 1
+    assert snapshots[1]["in_flight"] is None
+    assert snapshots[1]["samples"][0]["elapsed_seconds"] == 10.0
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("kind", ["stress", "soak"])
+async def test_load_runners_error_mapping(kind):
+    from fastapi import HTTPException
+
+    from atomics.eval.budget import EvalBudgetExceededError
+
+    if kind == "stress":
+        payload = StressRequest(provider="ollama", model="qwen3:14b", budget_usd=1.0)
+        runner = run_stress_from_request
+        target = "atomics.api._load.run_stress_provider"
+    else:
+        payload = SoakRequest(
+            provider="ollama",
+            model="qwen3:14b",
+            budget_usd=1.0,
+            duration_seconds=30,
+            sample_interval=10,
+        )
+        runner = run_soak_from_request
+        target = "atomics.api._load.run_soak_provider"
+
+    with patch("atomics.api._load._provider_for", return_value=SimpleNamespace(name="ollama")):
+        with patch(target, side_effect=HTTPException(status_code=503, detail="down")):
+            with pytest.raises(HTTPException) as exc_http:
+                await runner(payload)
+            assert exc_http.value.status_code == 503
+
+        with patch(target, side_effect=EvalBudgetExceededError("over")):
+            with pytest.raises(EvalBudgetExceededError):
+                await runner(payload)
+
+        with patch(target, side_effect=RuntimeError("boom")):
+            with pytest.raises(HTTPException) as exc_rt:
+                await runner(payload)
+            assert exc_rt.value.status_code == 400
+            assert "boom" in exc_rt.value.detail
