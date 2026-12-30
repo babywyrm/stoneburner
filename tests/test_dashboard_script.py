@@ -57,3 +57,10 @@ def test_dashboard_script_renders_run_and_job_via_textcontent(tmp_path: Path) ->
     assert "337" in report["allText"]
     assert "web_summary" in report["allText"]
     assert "STABLE" in report["allText"] or "10s" in report["allText"] or "256" in report["allText"]
+    assert "qwen3.8:27b" in report["allText"]
+    assert "FUNCTION_COMPATIBLE" in report["allText"]
+    assert "UNSAFE_GATE_BEHAVIOR" in report["allText"]
+    # Scorecard displays dangerous_any_run_rate (12%, 50%), not modal (0%, 25%).
+    assert "12%" in report["allText"]
+    assert "50%" in report["allText"]
+    assert "96%" in report["allText"]

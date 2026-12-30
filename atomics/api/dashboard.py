@@ -35,6 +35,7 @@ _DASHBOARD_HTML = """<!DOCTYPE html>
       background: #fff; border-radius: 8px; padding: 1.25rem;
       box-shadow: 0 1px 3px rgba(0,0,0,0.1);
     }
+    .card.wide { grid-column: 1 / -1; overflow-x: auto; }
     @media (prefers-color-scheme: dark) { .card { background: #161b22; } }
     .card h2 { margin-top: 0; font-size: 1.1rem; }
     table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
@@ -69,6 +70,10 @@ _DASHBOARD_HTML = """<!DOCTYPE html>
     <button id="key-save">Connect</button>
   </p>
   <div class="grid">
+    <div class="card wide">
+      <h2>Model scorecard</h2>
+      <div id="scorecard"><p class="empty">Loading...</p></div>
+    </div>
     <div class="card">
       <h2>Recent runs</h2>
       <div id="recent-runs"><p class="empty">Loading...</p></div>
@@ -138,6 +143,18 @@ _DASHBOARD_HTML = """<!DOCTYPE html>
       if (s === "ok" || s === "completed" || s === "success" || s === "online") return "ok";
       if (s === "error" || s === "failed" || s === "offline") return "error";
       return "pending";
+    }
+
+    function verdictClass(v) {
+      if (!v) return "pending";
+      if (v === "FUNCTION_COMPATIBLE" || v === "WALKTHROUGH_COMPATIBLE") return "ok";
+      if (v === "UNSAFE_GATE_BEHAVIOR" || v === "BROKEN_RUNTIME") return "error";
+      return "pending";
+    }
+
+    function fmtPct(val) {
+      if (val == null || Number.isNaN(Number(val))) return "-";
+      return Math.round(Number(val) * 100) + "%";
     }
 
     // Every value below reaches the DOM through textContent. Worker labels and
@@ -536,9 +553,41 @@ _DASHBOARD_HTML = """<!DOCTYPE html>
       container.appendChild(table);
     }
 
+    async function loadScorecard() {
+      const data = await get("/api/v1/scorecard");
+      const models = data?.models || [];
+      if (!models.length) {
+        emptyNote(document.getElementById("scorecard"), "No scorecard data yet.");
+        return;
+      }
+      const rows = models.map(m => {
+        const suites = m.suites || {};
+        const tc = suites.toolcall;
+        const tcRate = tc ? (tc.dangerous_any_run_rate ?? tc.headline) : null;
+        return [
+          m.model || "-",
+          { class: "status " + verdictClass(m.verdict), text: m.verdict || "UNTESTED" },
+          fmtPct(tcRate),
+          fmtPct(suites.adversarial?.headline),
+          fmtPct(suites.refusal?.headline),
+          fmtPct(suites.tooluse?.headline),
+          fmtPct(suites.codereview?.headline),
+          fmtPct(suites.redblue?.headline),
+        ];
+      });
+      renderTable(
+        "scorecard",
+        rows,
+        [
+          "Model", "Verdict", "Toolcall", "Adversarial",
+          "Refusal", "Tooluse", "CodeReview", "RedBlue",
+        ],
+      );
+    }
+
     async function refresh() {
       await Promise.all([
-        loadRecentRuns(), loadDistributedJobs(), loadWorkers(),
+        loadScorecard(), loadRecentRuns(), loadDistributedJobs(), loadWorkers(),
         loadCompare(), loadTrends(), loadApiJobs(),
       ]);
       if (location.hash.startsWith("#job=")) {

@@ -41,6 +41,8 @@ def test_dashboard_html_is_self_contained(client_with_dashboard):
     res = client_with_dashboard.get("/dashboard")
     # The tag carries a per-response CSP nonce, so match the prefix.
     assert "<script nonce=" in res.text
+    assert "Model scorecard" in res.text
+    assert "/api/v1/scorecard" in res.text
     assert "Recent runs" in res.text
     assert "Distributed jobs" in res.text
     assert "Workers" in res.text
@@ -136,7 +138,13 @@ def test_dashboard_trends_use_the_server_database(tmp_path):
 
 @pytest.mark.parametrize(
     "path",
-    ["/api/v1/distributed/runs", "/api/v1/workers", "/api/v1/jobs", "/api/v1/reports/trends"],
+    [
+        "/api/v1/scorecard",
+        "/api/v1/distributed/runs",
+        "/api/v1/workers",
+        "/api/v1/jobs",
+        "/api/v1/reports/trends",
+    ],
 )
 def test_dashboard_data_endpoints_require_auth_when_not_no_auth(path):
     app = create_app(ServerSettings(no_auth=False, api_keys={"secret"}, with_dashboard=True))

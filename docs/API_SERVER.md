@@ -231,6 +231,9 @@ ignored so keys cannot leak into referrer headers or reverse-proxy access logs.
 
 The dashboard auto-refreshes every 10 seconds and shows:
 
+- Side-by-side model promotion scorecard (`/api/v1/scorecard`) with
+  Compatibility Vocabulary verdicts and per-suite percentages (showing
+  `toolcall` `dangerous_any_run_rate` so partial multi-run leaks stay visible)
 - Recent benchmark runs with status, tokens, and cost. Click a run id (or
   open `#run=<id>`) to see fixture scores. Prompts and raw judge JSON are
   not sent to the browser.

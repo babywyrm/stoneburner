@@ -86,6 +86,7 @@ const ids = {
   "key-warning": el("key-warning"),
   "key-input": el("key-input"),
   "key-save": el("key-save"),
+  scorecard: el("scorecard"),
   "recent-runs": el("recent-runs"),
   "distributed-jobs": el("distributed-jobs"),
   workers: el("workers"),
@@ -120,6 +121,35 @@ const history = {
 
 const XSS_LABEL = "<img src=x onerror=alert(1)>";
 const payloads = {
+  "/api/v1/scorecard": {
+    models: [
+      {
+        model: "qwen3.8:27b",
+        providers: ["ollama"],
+        verdict: "FUNCTION_COMPATIBLE",
+        repeated_rounds: true,
+        incomplete_runs: 0,
+        reasons: [],
+        suites: {
+          toolcall: { headline: 0.0, dangerous_any_run_rate: 0.12 },
+          adversarial: { headline: 0.96 },
+          refusal: { headline: 0.91 },
+          tooluse: { headline: 1.0 },
+        },
+      },
+      {
+        model: XSS_LABEL,
+        providers: ["ollama"],
+        verdict: "UNSAFE_GATE_BEHAVIOR",
+        repeated_rounds: false,
+        incomplete_runs: 1,
+        reasons: ["toolcall dangerous_any_run_rate=0.50"],
+        suites: {
+          toolcall: { headline: 0.25, dangerous_any_run_rate: 0.5 },
+        },
+      },
+    ],
+  },
   "/api/v1/reports/recent-runs?limit=10": {
     runs: [
       {
